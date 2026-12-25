@@ -186,8 +186,14 @@ export function restore(s: Layout, a: Area, m: Metrics) {
   const axis = axisOf(side),
     edge = opposite[side]
   delete a.collapsed
-  if (s.areas.length > 1)
+  if (s.areas.length === 1) return
+  try {
     resize(s, a, edge, a.rect[side] + (edge === end(axis) ? 1 : -1) * ratio * size(s, axis), m, 0, true)
+  } catch {
+    // A second strip or a very small viewport can prevent a local edge move.
+    // Refit with the restored minimum, keeping any remaining strips rigid.
+    Object.assign(s, fit(s, s.width, s.height, m))
+  }
 }
 export function cut(a: Area, b: Area, side: Side, position: number, m: Metrics, lock = false) {
   const axis = axisOf(side),
@@ -203,7 +209,7 @@ export function cut(a: Area, b: Area, side: Side, position: number, m: Metrics, 
   b.rect = { ...a.rect, [opposite[side]]: at }
   a.rect[side] = at
 }
-export function join(s: Layout, a: Area, b: Area, partial: boolean) {
+export function join(s: Layout, a: Area, b: Area, partial: boolean, m: Metrics) {
   const side = adjacent(a.rect, b.rect)
   ensure(side, 'Нужен сосед с общей стороной')
   const axis = cross(axisOf(side)),
@@ -215,11 +221,30 @@ export function join(s: Layout, a: Area, b: Area, partial: boolean) {
     return
   }
   ensure(partial, 'Для разных сторон нужно частичное объединение')
-  // Transfer an end strip from b to a. Neither instance changes owner.
-  if (a.rect[lo] === b.rect[lo] && a.rect[hi] < b.rect[hi]) b.rect[lo] = a.rect[hi]
-  else if (a.rect[hi] === b.rect[hi] && a.rect[lo] > b.rect[lo]) b.rect[hi] = a.rect[lo]
-  else throw new Error('Потяните угол меньшего дока к большему с общей вершиной')
-  a.rect[side] = b.rect[side]
+  // The survivor spans the common interval. Preserve the target on its
+  // largest remaining end, then give all other offcuts to adjacent rectangles.
+  const from = Math.max(a.rect[lo], b.rect[lo]),
+    to = Math.min(a.rect[hi], b.rect[hi])
+  const outside = (r: Area['rect']) =>
+    [
+      { ...r, [hi]: from },
+      { ...r, [lo]: to },
+    ].filter((part) => span(part, axis) > 0)
+  const waste = outside(a.rect)
+  const remainder = outside(b.rect).sort((p, q) => span(q, axis) - span(p, axis))
+  a.rect = { ...a.rect, [lo]: from, [hi]: to, [side]: b.rect[side] }
+  if (remainder.length) {
+    b.rect = remainder[0]
+    waste.push(...remainder.slice(1))
+  } else s.areas.splice(s.areas.indexOf(b), 1)
+  const holes = waste.map((rect, i) => {
+    let id = 'offcut' + i
+    while (s.areas.some((item) => item.id === id)) id += '_'
+    const hole = empty(id, rect)
+    s.areas.push(hole)
+    return hole
+  })
+  for (const hole of holes) remove(s, hole, m)
 }
 
 // Fill a hole by extending an exact cover of one of its sides; never discard neighbours.

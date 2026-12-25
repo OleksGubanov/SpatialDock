@@ -161,6 +161,7 @@ export class DockRenderer {
     if (id === this.selected || !this.views.has(id)) return
     this.selected = id
     for (const [key, v] of this.views) v.wrapper.dataset.active = String(key === id)
+    this.emit('active', { id })
     this.options.onActive?.(id)
   }
   setTheme(theme: Context['theme']) {
@@ -200,7 +201,7 @@ export class DockRenderer {
     return result
   }
   private click(e: MouseEvent) {
-    const b = (e.target as Element).closest<HTMLButtonElement>('button[data-action]')
+    const b = (e.target as Element).closest<HTMLButtonElement>('.sd-controls > button[data-action]')
     if (!b || b.closest('.sd-root') !== this.root || b.disabled) return
     const id = b.closest<HTMLElement>('.sd-area')?.dataset.id
     if (!id) return
@@ -339,6 +340,7 @@ export class DockRenderer {
   private release(id: string, v: View) {
     v.off?.()
     v.child?.destroy()
+    if (v.active) this.emit('unmount', { id, ...v.active })
     this.emit('detach', { id, host: v.host })
     if (this.transferring !== id) this.cache.set(id, v.slots)
     v.wrapper.remove()
@@ -346,7 +348,7 @@ export class DockRenderer {
   }
   private mount(v: View, a: Area) {
     const doc = this.c.doc
-    const meta = a.content ? this.c.registry.get(a.content) : undefined
+    const meta = !a.child && a.content ? this.c.registry.get(a.content) : undefined
     let slot = meta ? v.slots.get(meta.id) : undefined
     if (meta && !slot && !a.child) {
       const instanceId = makeId()
@@ -404,8 +406,12 @@ export class DockRenderer {
     wrapper.dataset.collapsed = String(folded)
     wrapper.dataset.focus = String(focus)
     const r = a.rect
-    const width = mode ? this.root.clientWidth : span(r, 'x'),
-      height = mode ? this.root.clientHeight : span(r, 'y')
+    const width = mode
+        ? Math.max(this.root.clientWidth, focus ? 0 : horizontal(a.control.side) ? m.along : m.across)
+        : span(r, 'x'),
+      height = mode
+        ? Math.max(this.root.clientHeight, focus ? 0 : horizontal(a.control.side) ? m.across : m.along)
+        : span(r, 'y')
     box(wrapper, mode ? 0 : r.left, mode ? 0 : r.top, width, height)
     for (const node of wrapper.querySelectorAll(
       ':scope > .sd-corner,:scope > .sd-edge,:scope > .sd-frame > .sd-notch',
@@ -478,7 +484,10 @@ export class DockRenderer {
     this.gestures.cancel()
     this.popup?.close(false)
     const active = this.c.doc.activeElement as HTMLElement | null
-    const action = active?.closest('.sd-root') === this.root ? active.dataset.action : null
+    const action =
+      active?.closest('.sd-root') === this.root && active.matches('.sd-controls > button,.sd-exit')
+        ? active.dataset.action
+        : null
     const s = this.core.layout,
       mode = this.core.mode
     this.root.dataset.mode = mode?.kind ?? ''

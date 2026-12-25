@@ -30,7 +30,8 @@
   min-height: 0;
   min-width: 0;
 }
-.sd-root [hidden],
+.sd-area[hidden],
+.sd-content[hidden],
 .sd-popup [hidden] {
   display: none !important;
 }
@@ -56,14 +57,16 @@
 .sd-frame {
   inset: calc(var(--sd-gap) / 2);
   background: var(--sd-area-background);
-  box-shadow: inset 0 0 0 var(--sd-border-width) var(--sd-border-color);
+  --sd-frame-line: var(--sd-border-color);
+  box-shadow: inset 0 0 0 var(--sd-border-width) var(--sd-frame-line);
   border-radius: 3px;
   overflow: hidden;
 }
 .sd-area[data-active='true'] > .sd-frame {
-  --sd-border-color: color-mix(in srgb, var(--sd-active-color) 45%, var(--sd-border-color));
+  --sd-frame-line: color-mix(in srgb, var(--sd-active-color) 36%, var(--sd-border-color));
 }
 .sd-content {
+  isolation: isolate;
   overflow: auto;
 }
 .sd-slot,
@@ -150,14 +153,14 @@
 }
 .sd-notch {
   user-select: none;
-  z-index: 2;
+  z-index: 4;
 }
 .sd-path {
   inset: 0;
   width: 100%;
   height: 100%;
   fill: var(--sd-notch);
-  stroke: var(--sd-border-color);
+  stroke: var(--sd-frame-line);
   stroke-width: var(--sd-border-width);
   pointer-events: none;
 }

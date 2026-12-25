@@ -48,6 +48,8 @@ function change(s: Layout, cmd: Command, m: Metrics) {
     ensure(a !== b, 'Выберите другой док')
     ensure(!a.collapsed && !b.collapsed, 'Сначала разверните оба дока')
   }
+  if (cmd.type === 'close' || cmd.type === 'detach')
+    ensure(cmd.replacement !== cmd.id, 'Для пустого дока нужен новый ID')
   if (a.collapsed)
     ensure(
       [
@@ -78,7 +80,7 @@ function change(s: Layout, cmd: Command, m: Metrics) {
     }
     case 'join':
     case 'partialJoin':
-      join(s, a, area(s, cmd.target), cmd.type === 'partialJoin')
+      join(s, a, area(s, cmd.target), cmd.type === 'partialJoin', m)
       break
     case 'swap': {
       const b = area(s, cmd.target)
@@ -112,7 +114,6 @@ function change(s: Layout, cmd: Command, m: Metrics) {
         }
       }
       if (s.areas.length === 1) {
-        ensure(cmd.replacement !== a.id, 'Для пустого дока нужен новый ID')
         s.areas = [empty(cmd.replacement, { ...a.rect }, a.control)]
       } else {
         try {
@@ -120,6 +121,7 @@ function change(s: Layout, cmd: Command, m: Metrics) {
         } catch {
           // A mosaic with no rectangular recipient can still release the content.
           s.areas[s.areas.indexOf(a)] = empty(cmd.replacement, { ...a.rect }, a.control)
+          if (a.collapsed) Object.assign(s, fit(s, s.width, s.height, m))
         }
       }
       break

@@ -92,6 +92,9 @@ try {
     assert.equal(await panels().count(), 1)
     assert.equal(await p.locator('.sd-preview').count(), 0)
   }
+  await action(panel('A'), 'menu').click()
+  await action(panel('A'), 'menu').click()
+  assert.equal(await p.locator('.sd-popup').count(), 0)
   await cmd(panel('A'), 'vertical')
   const halves = await panels().all()
   assert.ok(Math.abs((await rect(halves[0]))[2] - (await rect(halves[1]))[2]) <= 1)
@@ -117,6 +120,19 @@ try {
   await drag(panel('A').locator('[data-edge=right]'), [500, 355], 'resize')
   assert.equal((await rect(panel('C')))[0], (await rect(panel('B')))[0])
   assert.ok((await rect(panel('C')))[0] < 550)
+  for (const name of ['Columns', 'T-junction']) {
+    await layout(name)
+    assert.ok(
+      await panels().evaluateAll((nodes) =>
+        nodes.every((node) =>
+          [...node.querySelectorAll('.sd-corner')].every((c) => {
+            const r = c.getBoundingClientRect()
+            return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === c
+          }),
+        ),
+      ),
+    )
+  }
   await layout('Grid')
   const unique = await panels().evaluateAll((nodes) =>
     nodes.flatMap((a) =>
@@ -153,6 +169,10 @@ try {
   assert.equal(await panel('B').locator('.sd-corner').count(), 0)
   assert.equal(await action(panel('B'), 'maximize').getAttribute('title'), 'Вернуть раскладку')
   await shot('maximize')
+  await p.setViewportSize({ width: 900, height: 740 })
+  await p.waitForTimeout(80)
+  await p.setViewportSize({ width: 1280, height: 800 })
+  await p.waitForTimeout(80)
   await action(panel('B'), 'maximize').click()
   assert.deepEqual(baseline, await rect(panel('B')))
   await cmd(panel('B'), 'focus')
@@ -217,6 +237,16 @@ try {
   const selector = action(first, 'selector')
   const state = () => p.evaluate(() => window.core.layout.areas[0])
   await use({ width: 340, height: 400 })
+  await p.evaluate(() => {
+    const btn = document.createElement('button')
+    btn.id = 'foreign'
+    btn.dataset.action = 'close'
+    btn.textContent = 'Foreign'
+    document.querySelector('.sd-content').prepend(btn)
+    btn.click()
+    btn.remove()
+  })
+  assert.equal((await state()).id, 'A')
   await content().fill('State A')
   const instance = await content().getAttribute('data-instance')
   const saved = await rect(first)
@@ -263,6 +293,37 @@ try {
   await action(first, 'collapse').click()
   assert.equal(await content().inputValue(), 'State A')
   console.log('CH-05–08 selector, pin toggles, keyboard, overflow and instance reuse')
+  await use({ width: 720, height: 540 })
+  await content().fill('One')
+  await exec({ type: 'pin', id: 'A', content: 't1', pinned: true })
+  await cmd(first, 'vertical')
+  for (const n of await p.locator('.sd-area').all()) await cmd(n, 'horizontal')
+  assert.equal(await p.locator('[data-type=t0]').count(), 4)
+  assert.equal(await p.locator('.sd-controls [data-content=t1]').count(), 4)
+  assert.equal(
+    new Set(await p.locator('textarea').evaluateAll((ns) => ns.map((n) => n.dataset.instance))).size,
+    4,
+  )
+  assert.deepEqual((await p.locator('textarea').evaluateAll((ns) => ns.map((n) => n.value))).sort(), [
+    '',
+    '',
+    '',
+    'One',
+  ])
+  await p.setViewportSize({ width: 390, height: 500 })
+  await use({ width: 360, height: 470, options: { palette: { width: 480, layout: 'columns' } } })
+  await exec({ type: 'control', id: 'A', patch: { side: 'bottom', align: 'end' } })
+  await selector.click()
+  const flipped = await popup.boundingBox()
+  assert.ok(
+    flipped.y >= 0 &&
+      flipped.x >= 0 &&
+      flipped.x + flipped.width <= 390 &&
+      flipped.y + flipped.height <= 500,
+  )
+  await shot('palette-narrow')
+  await p.keyboard.press('Escape')
+  await p.setViewportSize({ width: 1280, height: 800 })
   await use({ layout: 'Columns', width: 920, height: 540 })
   await content().fill('unchanged')
   const original = await content().getAttribute('data-instance')

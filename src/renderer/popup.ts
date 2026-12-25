@@ -33,6 +33,8 @@ export class Popup {
           if (this.anchor.contains(e.target as Node)) {
             e.preventDefault()
             e.stopPropagation()
+            // Let the matching click toggle this popup instead of reopening it.
+            return
           }
           this.close(false)
         }

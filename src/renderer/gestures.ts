@@ -110,7 +110,9 @@ export class Gestures {
   }
   private down(e: PointerEvent) {
     if (this.drag || e.button !== 0 || !e.isPrimary || this.core.mode) return
-    const handle = (e.target as Element).closest<HTMLElement>('.sd-corner,.sd-edge,[data-action=grip]')
+    const handle = (e.target as Element).closest<HTMLElement>(
+      '.sd-area > .sd-corner,.sd-area > .sd-edge,.sd-controls > [data-action=grip]',
+    )
     if (!handle || handle.closest('.sd-plane') !== this.plane || handle.matches(':disabled')) return
     const layout = this.core.layout
     const source = area(layout, handle.closest<HTMLElement>('.sd-area')!.dataset.id!)

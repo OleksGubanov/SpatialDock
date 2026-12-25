@@ -134,7 +134,7 @@ export function notch(
   const grip = button(c, 'grip', 'Перенести док', 'grip')
   grip.disabled = !!mode || folded
   const selector = button(c, 'selector', name, 'empty', current?.icon)
-  selector.disabled = !c.registry.size
+  selector.disabled = !c.registry.size || !!a.child
   selector.setAttribute('aria-haspopup', 'dialog')
   const collapse = button(
     c,
@@ -155,7 +155,7 @@ export function notch(
   const { hit, space, corner, shoulder, border } = m
   const limit = (vertical ? height : width) - corner * 2 - shoulder * 2
   const capacity = limit - 5 * hit - 4 * space - 12
-  let pinCount = Math.max(0, Math.min(a.pins.length, Math.floor(capacity / (hit + space))))
+  const pinCount = Math.max(0, Math.min(a.pins.length, Math.floor(capacity / (hit + space))))
   const hidden = pinCount < a.pins.length
   const textRoom = capacity - pinCount * (hit + space)
   const sideways = vertical && orientation === 'horizontal'
@@ -198,7 +198,7 @@ export function notch(
     if (vertical) selector.style.flexDirection = 'column'
     selector.style[vertical ? 'height' : 'width'] = px(selSize)
   }
-  const pins = a.pins.slice(0, hidden ? pinCount - 1 : pinCount).map((id) => {
+  const pins = a.pins.slice(0, hidden ? Math.max(0, pinCount - 1) : pinCount).map((id) => {
     const item = c.registry.get(id)
     const btn = button(c, 'select', item?.name ?? id, 'empty', item?.icon)
     btn.dataset.content = id
