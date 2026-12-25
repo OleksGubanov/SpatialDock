@@ -1,0 +1,266 @@
+import {
+  adjacent,
+  axisOf,
+  clamp,
+  cross,
+  end,
+  ensure,
+  minimum,
+  opposite,
+  overlap,
+  size,
+  sides,
+  span,
+  start,
+  thickness,
+  validate,
+  type Area,
+  type Axis,
+  type Layout,
+  type Metrics,
+  type Side,
+} from './model.js'
+
+// Difference constraints on parallel cuts. Backward arcs keep collapsed strips rigid.
+// Once a cut is fixed, propagate bounds before fitting the next preferred coordinate.
+function project(s: Layout, axis: Axis, requested: number, m: Metrics) {
+  const lo = start(axis),
+    hi = end(axis)
+  const cuts = [...new Set(s.areas.flatMap((a) => [a.rect[lo], a.rect[hi]]))].sort((a, b) => a - b)
+  const n = cuts.length
+  const arcs: [number, number, number][] = []
+  for (let i = 1; i < n; i++) arcs.push([i - 1, i, 1])
+  for (const a of s.areas) {
+    const i = cuts.indexOf(a.rect[lo]),
+      j = cuts.indexOf(a.rect[hi])
+    arcs.push([i, j, minimum(a, axis, m)])
+    if (s.areas.length > 1 && a.collapsed && axisOf(a.collapsed.side) === axis)
+      arcs.push([j, i, -thickness(a, m)])
+  }
+  const lower = cuts.map(() => 0),
+    upper = cuts.map(() => Infinity)
+  upper[0] = 0
+  function propagate() {
+    for (let pass = 0; pass <= n; pass++) {
+      let changed = false
+      for (const [i, j, d] of arcs) {
+        if (lower[j] < lower[i] + d) {
+          lower[j] = lower[i] + d
+          changed = true
+        }
+        if (upper[i] > upper[j] - d) {
+          upper[i] = upper[j] - d
+          changed = true
+        }
+      }
+      if (!changed) break
+      ensure(pass < n, 'Несовместимые размеры свёрнутых полос')
+    }
+    ensure(
+      lower.every((v, i) => v <= upper[i]),
+      'Границы невозможно согласовать',
+    )
+  }
+  propagate()
+  const extent = Math.max(lower[n - 1], Math.round(requested))
+  upper[n - 1] = lower[n - 1] = extent
+  for (let i = 1; i < n - 1; i++) {
+    propagate()
+    const wanted = Math.round((cuts[i] * extent) / size(s, axis))
+    upper[i] = lower[i] = clamp(wanted, lower[i], upper[i])
+  }
+  for (const a of s.areas) {
+    a.rect[lo] = lower[cuts.indexOf(a.rect[lo])]
+    a.rect[hi] = lower[cuts.indexOf(a.rect[hi])]
+  }
+  return extent
+}
+export function fit(source: Layout, width: number, height: number, m: Metrics) {
+  const s = structuredClone(source)
+  s.width = project(s, 'x', width, m)
+  s.height = project(s, 'y', height, m)
+  validate(s, m)
+  return s
+}
+
+// Only opposite sides with positive overlap belong to the same movable segment.
+// A four-way intersection permits independent edits above and below the point.
+export function boundary(s: Layout, a: Area, side: Side) {
+  const members = new Map<Area, Side>([[a, side]])
+  const along = cross(axisOf(side))
+  for (const [b, edge] of members) {
+    for (const c of s.areas) {
+      if (
+        !members.has(c) &&
+        c.rect[opposite[edge]] === b.rect[edge] &&
+        overlap(b.rect, c.rect, along) > 0
+      )
+        members.set(c, opposite[edge])
+    }
+  }
+  return members
+}
+export function snap(s: Layout, axis: Axis, value: number, threshold: number, exclude?: number) {
+  const candidates = s.areas
+    .flatMap((a) => [a.rect[start(axis)], a.rect[end(axis)]])
+    .filter((n) => n !== exclude)
+  candidates.push(Math.round(size(s, axis) / 2))
+  let best = Math.round(value),
+    dist = threshold
+  for (const n of candidates)
+    if (Math.abs(n - value) <= dist) {
+      best = n
+      dist = Math.abs(n - value)
+    }
+  return best
+}
+export function resize(
+  s: Layout,
+  a: Area,
+  side: Side,
+  value: number,
+  m: Metrics,
+  threshold = m.snap,
+  strip = false,
+) {
+  const axis = axisOf(side),
+    lo = start(axis),
+    hi = end(axis)
+  const members = boundary(s, a, side)
+  ensure(members.size > 1, 'Внешняя граница неподвижна')
+  let min = 0,
+    max = size(s, axis)
+  for (const [b, edge] of members) {
+    ensure(
+      !b.collapsed || axisOf(b.collapsed.side) !== axis || (strip && b === a),
+      'Сначала разверните соседнюю полосу',
+    )
+    if (strip && b !== a) ensure(edge !== side, 'Граница связана с другим доком')
+    const length = minimum(b, axis, m)
+    if (edge === hi) min = Math.max(min, b.rect[lo] + length)
+    else max = Math.min(max, b.rect[hi] - length)
+  }
+  ensure(min <= max, 'Недостаточно места для изменения размера')
+  const pos = clamp(
+    threshold > 0 ? snap(s, axis, value, threshold, a.rect[side]) : Math.round(value),
+    min,
+    max,
+  )
+  for (const [b, edge] of members) b.rect[edge] = pos
+}
+export function collapse(s: Layout, a: Area, m: Metrics) {
+  ensure(!a.collapsed, 'Док уже свёрнут')
+  const preferred = a.control.stripSide
+  const candidates =
+    preferred === 'auto' ? [a.control.side, opposite[a.control.side], ...sides] : [preferred]
+  for (const side of candidates) {
+    const axis = axisOf(side),
+      edge = opposite[side],
+      width = thickness(a, m)
+    if (span(a.rect, axis) < width || span(a.rect, cross(axis)) < m.along) continue
+    const members = boundary(s, a, edge)
+    if (
+      s.areas.length > 1 &&
+      (members.size === 1 ||
+        [...members].some(
+          ([b, k]) => b !== a && (k === edge || (b.collapsed && axisOf(b.collapsed.side) === axis)),
+        ))
+    )
+      continue
+    a.collapsed = { side, ratio: span(a.rect, axis) / size(s, axis) }
+    if (s.areas.length > 1)
+      resize(s, a, edge, a.rect[side] + (edge === end(axis) ? width : -width), m, 0, true)
+    return
+  }
+  throw new Error('Нет свободной стороны для сворачивания без потери соседей')
+}
+export function restore(s: Layout, a: Area, m: Metrics) {
+  ensure(a.collapsed, 'Док уже развёрнут')
+  const { side, ratio } = a.collapsed
+  const axis = axisOf(side),
+    edge = opposite[side]
+  delete a.collapsed
+  if (s.areas.length > 1)
+    resize(s, a, edge, a.rect[side] + (edge === end(axis) ? 1 : -1) * ratio * size(s, axis), m, 0, true)
+}
+export function cut(a: Area, b: Area, side: Side, position: number, m: Metrics, lock = false) {
+  const axis = axisOf(side),
+    from = a.rect[start(axis)],
+    to = a.rect[end(axis)]
+  const first = side === start(axis) ? b : a,
+    last = first === a ? b : a
+  const min = from + minimum(first, axis, m),
+    max = to - minimum(last, axis, m)
+  ensure(min <= max, 'Не хватает места для двух доков')
+  if (lock) ensure(position >= min && position <= max, 'Нельзя разделить поровну')
+  const at = clamp(Math.round(position), min, max)
+  b.rect = { ...a.rect, [opposite[side]]: at }
+  a.rect[side] = at
+}
+export function join(s: Layout, a: Area, b: Area, partial: boolean) {
+  const side = adjacent(a.rect, b.rect)
+  ensure(side, 'Нужен сосед с общей стороной')
+  const axis = cross(axisOf(side)),
+    lo = start(axis),
+    hi = end(axis)
+  if (a.rect[lo] === b.rect[lo] && a.rect[hi] === b.rect[hi]) {
+    a.rect[side] = b.rect[side]
+    s.areas.splice(s.areas.indexOf(b), 1)
+    return
+  }
+  ensure(partial, 'Для разных сторон нужно частичное объединение')
+  // Transfer an end strip from b to a. Neither instance changes owner.
+  if (a.rect[lo] === b.rect[lo] && a.rect[hi] < b.rect[hi]) b.rect[lo] = a.rect[hi]
+  else if (a.rect[hi] === b.rect[hi] && a.rect[lo] > b.rect[lo]) b.rect[hi] = a.rect[lo]
+  else throw new Error('Потяните угол меньшего дока к большему с общей вершиной')
+  a.rect[side] = b.rect[side]
+}
+
+// Fill a hole by extending an exact cover of one of its sides; never discard neighbours.
+export function remove(s: Layout, a: Area, m: Metrics) {
+  ensure(s.areas.length > 1, 'Нужен замещающий док')
+  for (const edge of sides) {
+    const axis = cross(axisOf(edge))
+    const neighbours = s.areas.filter((b) => adjacent(a.rect, b.rect) === edge)
+    if (
+      !neighbours.length ||
+      neighbours.some((b) => b.collapsed && axisOf(b.collapsed.side) === axisOf(edge))
+    )
+      continue
+    if (neighbours.reduce((v, b) => v + span(b.rect, axis), 0) !== span(a.rect, axis)) continue
+    for (const b of neighbours) b.rect[opposite[edge]] = a.rect[opposite[edge]]
+    s.areas.splice(s.areas.indexOf(a), 1)
+    return
+  }
+  // A pinwheel need not have an exact cover. Try continuing one neighbour
+  // through the gap and cutting a single rectangular strip off each obstruction.
+  for (const candidate of s.areas) {
+    const side = adjacent(candidate.rect, a.rect)
+    if (!side || candidate.collapsed) continue
+    const along = cross(axisOf(side))
+    if (overlap(candidate.rect, a.rect, along) !== span(a.rect, along)) continue
+    const trial = structuredClone(s)
+    trial.areas = trial.areas.filter((b) => b.id !== a.id)
+    const receiver = trial.areas.find((b) => b.id === candidate.id)!
+    receiver.rect[side] = a.rect[side]
+    for (const b of trial.areas) {
+      if (
+        b === receiver ||
+        overlap(b.rect, receiver.rect, 'x') <= 0 ||
+        overlap(b.rect, receiver.rect, 'y') <= 0
+      )
+        continue
+      const e = sides.find((k) => b.rect[k] === candidate.rect[side] && k === opposite[side])
+      if (e) b.rect[e] = receiver.rect[side]
+    }
+    try {
+      validate(trial, m)
+    } catch {
+      continue
+    }
+    for (const b of trial.areas) s.areas.find((c) => c.id === b.id)!.rect = b.rect
+    s.areas.splice(s.areas.indexOf(a), 1)
+    return
+  }
+  throw new Error('Соседи не могут заполнить место этого дока')
+}
