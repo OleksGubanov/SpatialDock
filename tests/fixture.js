@@ -35,6 +35,7 @@ const contents = Array.from({ length: 24 }, (_, i) => ({
     return field
   },
 }))
+contents[3].name = 'План Aurora'
 const all = []
 function clear() {
   for (const r of all) r.destroy()
@@ -58,7 +59,7 @@ function use({ width = 720, height = 500, layout = 'Single', options = {}, neste
 function matrix(theme, order, folded, variant = false) {
   clear()
   document.body.style.cssText =
-    'display:grid;grid-template-columns:repeat(3, 402px);gap:6px;padding:6px;margin:0;background:' +
+    'display:grid;align-content:start;grid-template-columns:repeat(3, 432px);gap:6px;padding:6px;margin:0;background:' +
     (theme === 'dark' ? '#11141a' : '#f1f4fa')
   const checks = []
   const cases = variant
@@ -67,9 +68,9 @@ function matrix(theme, order, folded, variant = false) {
   for (const key of cases) {
     for (const [j, align] of ['start', 'center', 'end'].entries()) {
       const side = variant ? (j === 1 ? 'right' : 'left') : key
-      const data = single(402, 320)
+      const data = single(432, 376)
       const a = data.areas[0]
-      a.content = 't0'
+      a.content = variant ? 't0' : 't3'
       a.pins = ['t1', 't2']
       Object.assign(a.control, {
         align,
@@ -79,7 +80,7 @@ function matrix(theme, order, folded, variant = false) {
         display: variant ? ['both', 'text', 'icon'][j] : 'both',
       })
       const container = document.createElement('div')
-      container.style.cssText = 'height:320px;width:402px'
+      container.style.cssText = 'height:376px;width:432px'
       document.body.append(container)
       const c = new DockCore(data)
       const renderer = new DockRenderer(container, c, { theme, contents, icons: { grip: icon } })
@@ -112,6 +113,7 @@ function matrix(theme, order, folded, variant = false) {
       const text = title?.getBoundingClientRect()
       const digits = [
         Math.abs(expected - offset) < 1,
+        r.bottom <= innerHeight && r.right <= innerWidth && r.left >= 0 && r.top >= 0,
         host.hidden === folded,
         !intersects(host.getBoundingClientRect(), r),
         [...panel.querySelectorAll('.sd-corner')].every(
@@ -132,7 +134,7 @@ function matrix(theme, order, folded, variant = false) {
         buttons.filter((b) => b.dataset.action === 'collapse').length === 1,
         !text ||
           (text.top >= r.top && text.bottom <= r.bottom && text.left >= r.left && text.right <= r.right),
-        notch.querySelector('[data-action=selector]').title === contents[0].name,
+        notch.querySelector('[data-action=selector]').title === contents[variant ? 0 : 3].name,
         !buttons.some((b, k) =>
           buttons
             .slice(k + 1)

@@ -305,7 +305,7 @@ try {
   assert.equal((await state()).child.areas.length, 2)
   assert.equal(await p.locator('body > div > .sd-root > .sd-plane > .sd-area').count(), 1)
   console.log('SD-07,08 separate windows, blocked popup, external DOM and nested split')
-  await p.setViewportSize({ width: 1230, height: 1630 })
+  await p.setViewportSize({ width: 1320, height: 1920 })
   let count = 0
   for (const theme of ['dark', 'light'])
     for (const order of ['forward', 'reverse'])
@@ -315,7 +315,7 @@ try {
         count += rows.length
         await p.screenshot({
           path: 'artifacts/matrix-' + [theme, order, folded ? 'strip' : 'normal'].join('-') + '.png',
-          clip: { x: 0, y: 0, width: 1230, height: 1310 },
+          clip: { x: 0, y: 0, width: 1320, height: 1534 },
         })
       }
   assert.equal(count, 96)
