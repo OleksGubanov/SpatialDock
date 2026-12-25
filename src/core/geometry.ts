@@ -4,6 +4,7 @@ import {
   clamp,
   cross,
   end,
+  empty,
   ensure,
   minimum,
   opposite,
@@ -151,28 +152,33 @@ export function resize(
 export function collapse(s: Layout, a: Area, m: Metrics) {
   ensure(!a.collapsed, 'Док уже свёрнут')
   const preferred = a.control.stripSide
-  const candidates =
-    preferred === 'auto' ? [a.control.side, opposite[a.control.side], ...sides] : [preferred]
-  for (const side of candidates) {
-    const axis = axisOf(side),
-      edge = opposite[side],
-      width = thickness(a, m)
-    if (span(a.rect, axis) < width || span(a.rect, cross(axis)) < m.along) continue
-    const members = boundary(s, a, edge)
-    if (
-      s.areas.length > 1 &&
-      (members.size === 1 ||
-        [...members].some(
-          ([b, k]) => b !== a && (k === edge || (b.collapsed && axisOf(b.collapsed.side) === axis)),
-        ))
+  const side = preferred === 'auto' ? a.control.side : preferred
+  const axis = axisOf(side),
+    edge = opposite[side],
+    width = thickness(a, m)
+  const members = boundary(s, a, edge)
+  const canGrow =
+    members.size > 1 &&
+    [...members].every(
+      ([b, k]) => b === a || (k !== edge && (!b.collapsed || axisOf(b.collapsed.side) !== axis)),
     )
-      continue
-    a.collapsed = { side, ratio: span(a.rect, axis) / size(s, axis) }
-    if (s.areas.length > 1)
-      resize(s, a, edge, a.rect[side] + (edge === end(axis) ? width : -width), m, 0, true)
+  const ratio = span(a.rect, axis) / size(s, axis)
+  if (canGrow && span(a.rect, axis) >= width) {
+    a.collapsed = { side, ratio }
+    resize(s, a, edge, a.rect[side] + (edge === end(axis) ? width : -width), m, 0, true)
     return
   }
-  throw new Error('Нет свободной стороны для сворачивания без потери соседей')
+  // With no recipient, put a real, independent empty dock in the released space.
+  // Keep it on restore; the old footprint will be shared by the pair.
+  let index = 1
+  while (s.areas.some((b) => b.id === 'D' + index)) index++
+  const b = empty('D' + index, { ...a.rect }, { side })
+  a.collapsed = { side, ratio: ratio / 2 }
+  if (span(a.rect, axis) <= width) throw Error('Недостаточно места для полосы')
+  a.rect[edge] = a.rect[side] + (edge === end(axis) ? width : -width)
+  b.rect[side] = a.rect[edge]
+  s.areas.push(b)
+  if (span(b.rect, axis) < minimum(b, axis, m)) Object.assign(s, fit(s, s.width, s.height, m))
 }
 export function restore(s: Layout, a: Area, m: Metrics) {
   ensure(a.collapsed, 'Док уже развёрнут')

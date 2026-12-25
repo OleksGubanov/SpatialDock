@@ -1,0 +1,17 @@
+[data-sd-theme='light'] {
+  color-scheme: light;
+  --sd-background: #d7dce4;
+  --sd-area-background: #fff;
+  --sd-border-color: #c6cfda;
+  --sd-notch: #e2e8f0;
+  --sd-text-color: #334155;
+  --sd-muted: #657489;
+  --sd-hover-color: #cbd6e5;
+  --sd-active-color: #1459b9;
+  --sd-active-bg: #dbeafe;
+  --sd-preview-color: #246ede;
+  --sd-invalid-color: #bb3237;
+  --sd-popup: #fff;
+  --sd-separator: #dfe5ed;
+  --sd-shadow: 0 10px 34px #10223a25, 0 2px 5px #10223a0d;
+}

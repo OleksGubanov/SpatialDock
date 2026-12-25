@@ -89,8 +89,9 @@ test('SD-04 isolated segments, connected T edges, snap, dock, move, swap, non-sl
   assert.equal(ok(w, { type: 'close', id: 'E', replacement: 'Z' }).areas.length, 4)
 })
 test('SD-06 CH-09,10 restore geometry, strip rigidity, both mode locks, undo/redo', () => {
-  const c = engine('Columns'),
-    initial = c.serialize()
+  const c = engine('Columns')
+  ok(c, { type: 'control', id: 'A', patch: { side: 'left' } })
+  const initial = c.serialize()
   const s = ok(c, { type: 'collapse', id: 'A' })
   assert.equal(span(area(s, 'A').rect, 'x'), defaults.strip)
   c.viewport(725, 480)
@@ -208,5 +209,19 @@ test('SD-01–07 seeded sequences always preserve coverage or reject atomically'
       validate(c.layout, c.limits)
       if (i % 35 === 0) c.viewport(pick([310, 625, 1300]), pick([420, 770]))
     }
+  }
+})
+test('Single and Columns keep the new empty dock on restoring a top strip', () => {
+  for (const presetName of ['Single', 'Columns']) {
+    const c = engine(presetName),
+      count = c.layout.areas.length
+    const s = ok(c, { type: 'collapse', id: 'A' })
+    assert.equal(s.areas.length, count + 1)
+    assert.equal(s.areas.at(-1).content, null)
+    assert.equal(area(s, 'A').rect.bottom, 36)
+    const r = ok(c, { type: 'restore', id: 'A' })
+    assert.equal(r.areas.length, count + 1)
+    assert.equal(area(r, 'A').rect.bottom, 420)
+    assert.equal(r.areas.at(-1).rect.top, 420)
   }
 })

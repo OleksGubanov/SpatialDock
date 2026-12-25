@@ -66,7 +66,8 @@ function change(s: Layout, cmd: Command, m: Metrics) {
     case 'split': {
       const axis = axisOf(cmd.side)
       const b = empty(cmd.newId, { ...a.rect }, a.control)
-      b.content = cmd.content ?? null
+      b.content = cmd.content === undefined ? a.content : cmd.content
+      if (cmd.content === undefined) b.pins = [...a.pins]
       const pos =
         cmd.at === undefined
           ? Math.round((a.rect[start(axis)] + a.rect[end(axis)]) / 2)
@@ -103,10 +104,24 @@ function change(s: Layout, cmd: Command, m: Metrics) {
     }
     case 'close':
     case 'detach':
+      if (s.areas.length === 2) {
+        const other = s.areas.find((b) => b !== a)!
+        if (other.collapsed) {
+          s.areas = [other, empty(cmd.replacement, { ...a.rect }, a.control)]
+          break
+        }
+      }
       if (s.areas.length === 1) {
         ensure(cmd.replacement !== a.id, 'Для пустого дока нужен новый ID')
         s.areas = [empty(cmd.replacement, { ...a.rect }, a.control)]
-      } else remove(s, a, m)
+      } else {
+        try {
+          remove(s, a, m)
+        } catch {
+          // A mosaic with no rectangular recipient can still release the content.
+          s.areas[s.areas.indexOf(a)] = empty(cmd.replacement, { ...a.rect }, a.control)
+        }
+      }
       break
     case 'attach': {
       const b = structuredClone(cmd.item)
@@ -192,6 +207,9 @@ export class DockCore {
   }
   get mode() {
     return this.active ? { ...this.active } : null
+  }
+  retains(id: string) {
+    return [this.source, ...this.previous, ...this.future].some((s) => s.areas.some((a) => a.id === id))
   }
   get canUndo() {
     return !this.active && this.previous.length > 0

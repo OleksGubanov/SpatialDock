@@ -1,0 +1,383 @@
+.sd-root,
+.sd-popup,
+.sd-exit {
+  --sd-border-width: 1px;
+  --sd-gap: 4px;
+  --sd-notch-depth: 32px;
+  --sd-radius: 10px;
+  --sd-padding: 5px;
+  --sd-control-gap: 2px;
+  --sd-hit: 22px;
+  --sd-icon-size: 15px;
+  --sd-handle-size: 14px;
+  --sd-corner-hit-size: 15px;
+  --sd-corner-size: 9px;
+  --sd-edge-hit-size: 8px;
+  --sd-collapsed-thickness: 36px;
+  --sd-disabled: 0.42;
+  --sd-font-family: Inter, 'Segoe UI', Arial, sans-serif;
+  --sd-font-size: 12px;
+  font: 500 var(--sd-font-size)/1.2 var(--sd-font-family);
+  color: var(--sd-text-color);
+}
+.sd-root {
+  position: relative;
+  overflow: auto;
+  isolation: isolate;
+  background: var(--sd-background);
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+.sd-root [hidden],
+.sd-popup [hidden] {
+  display: none !important;
+}
+.sd-plane,
+.sd-area,
+.sd-frame,
+.sd-content,
+.sd-notch,
+.sd-controls,
+.sd-edge,
+.sd-corner,
+.sd-preview,
+.sd-path,
+.sd-hint {
+  position: absolute;
+  box-sizing: border-box;
+}
+.sd-plane {
+  top: 0;
+  left: 0;
+  isolation: isolate;
+}
+.sd-frame {
+  inset: calc(var(--sd-gap) / 2);
+  background: var(--sd-area-background);
+  box-shadow: inset 0 0 0 var(--sd-border-width) var(--sd-border-color);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.sd-area[data-active='true'] > .sd-frame {
+  --sd-border-color: color-mix(in srgb, var(--sd-active-color) 45%, var(--sd-border-color));
+}
+.sd-content {
+  overflow: auto;
+}
+.sd-slot,
+.sd-nest {
+  height: 100%;
+  width: 100%;
+  box-sizing: border-box;
+}
+.sd-area[data-collapsed='true'] > .sd-frame {
+  background: var(--sd-notch);
+}
+.sd-corner,
+.sd-edge,
+.sd-controls,
+.sd-path {
+  touch-action: none;
+  user-select: none;
+}
+.sd-corner,
+.sd-edge {
+  z-index: 3;
+}
+.sd-corner {
+  width: var(--sd-corner-hit-size);
+  height: var(--sd-corner-hit-size);
+  cursor: crosshair;
+  z-index: 4;
+}
+.sd-corner::before {
+  content: '';
+  width: var(--sd-corner-size);
+  height: var(--sd-corner-size);
+  position: absolute;
+  inset: calc(var(--sd-gap) / 2);
+  background: var(--sd-corner-background, var(--sd-muted));
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  opacity: 0.75;
+}
+.sd-corner[data-corner^='t'] {
+  top: 0;
+}
+.sd-corner[data-corner^='b'] {
+  bottom: 0;
+}
+.sd-corner[data-corner$='l'] {
+  left: 0;
+}
+.sd-corner[data-corner$='r'] {
+  right: 0;
+}
+.sd-corner[data-corner='tr']::before {
+  transform: scaleX(-1);
+  left: auto;
+}
+.sd-corner[data-corner='br']::before {
+  transform: rotate(180deg);
+  top: auto;
+  left: auto;
+}
+.sd-corner[data-corner='bl']::before {
+  transform: scaleY(-1);
+  top: auto;
+}
+.sd-corner:hover::before,
+.sd-corner[data-drag]::before {
+  background: var(--sd-corner-highlight-color, var(--sd-preview-color));
+  opacity: 1;
+}
+.sd-edge:is([data-edge='left'], [data-edge='right']) {
+  width: var(--sd-edge-hit-size);
+  top: var(--sd-corner-hit-size);
+  bottom: var(--sd-corner-hit-size);
+  cursor: ew-resize;
+}
+.sd-edge:is([data-edge='top'], [data-edge='bottom']) {
+  height: var(--sd-edge-hit-size);
+  left: var(--sd-corner-hit-size);
+  right: var(--sd-corner-hit-size);
+  cursor: ns-resize;
+}
+.sd-edge:hover,
+.sd-edge[data-drag] {
+  background: color-mix(in srgb, var(--sd-preview-color) 52%, transparent);
+}
+.sd-notch {
+  user-select: none;
+  z-index: 2;
+}
+.sd-path {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: var(--sd-notch);
+  stroke: var(--sd-border-color);
+  stroke-width: var(--sd-border-width);
+  pointer-events: none;
+}
+.sd-controls {
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sd-control-gap);
+  white-space: nowrap;
+}
+.sd-notch[data-vertical='true'] > .sd-controls {
+  flex-direction: column;
+}
+.sd-btn,
+.sd-item,
+.sd-exit {
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: 4px;
+  cursor: pointer;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+.sd-btn {
+  height: var(--sd-hit);
+  width: var(--sd-hit);
+  position: relative;
+}
+.sd-icon,
+.sd-icon > * {
+  display: block;
+  box-sizing: border-box;
+  width: var(--sd-icon-size);
+  height: var(--sd-icon-size);
+  flex: none;
+}
+.sd-btn[data-action='grip'] {
+  cursor: grab;
+  color: var(--sd-muted);
+}
+.sd-btn[data-action='grip'] .sd-icon {
+  --sd-icon-size: var(--sd-handle-size);
+}
+.sd-btn[data-action='grip']:active {
+  cursor: grabbing;
+}
+.sd-btn[data-action='selector'] {
+  font-weight: 600;
+  gap: 2px;
+}
+.sd-btn[data-action='selector'] .sd-caret {
+  --sd-icon-size: 11px;
+}
+.sd-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  line-height: var(--sd-hit);
+  flex: none;
+}
+.sd-turned {
+  position: relative;
+  flex: none;
+  width: var(--sd-hit);
+}
+.sd-turned > .sd-title {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform-origin: center;
+}
+.sd-btn:enabled:hover,
+.sd-item:enabled:hover,
+.sd-exit:enabled:hover {
+  background: var(--sd-hover-color);
+}
+.sd-btn[aria-pressed='true'],
+.sd-item[aria-current='true'] {
+  color: var(--sd-active-color);
+  background: var(--sd-active-bg);
+}
+.sd-btn:focus-visible,
+.sd-item:focus-visible,
+.sd-exit:focus-visible,
+.sd-popup input:focus-visible {
+  outline: 2px solid var(--sd-preview-color);
+  outline-offset: -1px;
+}
+.sd-btn:disabled,
+.sd-item:disabled {
+  cursor: default;
+  opacity: var(--sd-disabled);
+}
+.sd-btn[data-action='selector']:disabled {
+  opacity: 1;
+}
+.sd-popup {
+  box-sizing: border-box;
+  position: fixed;
+  z-index: 2147483647;
+  padding: 5px;
+  border: 1px solid var(--sd-border-color);
+  background: var(--sd-popup);
+  border-radius: 9px;
+  box-shadow: var(--sd-shadow);
+  width: 262px;
+  overflow: auto;
+  max-width: calc(100vw - 12px);
+  max-height: calc(100dvh - 12px);
+}
+.sd-item {
+  width: 100%;
+  min-height: 31px;
+  padding: 6px 9px;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 10px;
+}
+.sd-item > span:not(.sd-icon) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sd-item[data-action='close'] {
+  color: var(--sd-invalid-color);
+}
+.sd-sep {
+  height: 1px;
+  background: var(--sd-separator);
+  margin: 4px 3px;
+}
+.sd-popup input {
+  border: 1px solid var(--sd-border-color);
+  border-radius: 5px;
+  width: 100%;
+  background: var(--sd-area-background);
+  color: inherit;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  font: inherit;
+}
+.sd-options {
+  display: grid;
+  gap: 3px;
+}
+.sd-group {
+  font-weight: 600;
+  color: var(--sd-muted);
+  padding: 10px 8px 4px;
+  grid-column: 1/-1;
+}
+.sd-entry {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 1px;
+}
+.sd-entry > .sd-item {
+  min-width: 0;
+  flex: 1;
+}
+.sd-preview {
+  pointer-events: none;
+  z-index: 8;
+  border: 2px solid var(--sd-preview-color);
+  background: color-mix(in srgb, var(--sd-preview-color) 12%, transparent);
+}
+.sd-preview[data-invalid] {
+  border-color: var(--sd-invalid-color);
+  background: color-mix(in srgb, var(--sd-invalid-color) 12%, transparent);
+}
+.sd-hint {
+  pointer-events: none;
+  z-index: 9;
+  max-width: 260px;
+  background: var(--sd-popup);
+  border: 1px solid var(--sd-border-color);
+  padding: 7px 10px;
+  box-shadow: var(--sd-shadow);
+  border-radius: 5px;
+}
+.sd-exit {
+  position: fixed;
+  inset: 10px 10px auto auto;
+  z-index: 2147483646;
+  gap: 7px;
+  padding: 7px 11px;
+  color: var(--sd-text-color);
+  background: var(--sd-notch);
+  box-shadow: var(--sd-shadow);
+}
+.sd-area[data-focus='true'] > .sd-frame {
+  inset: 0;
+  box-shadow: none;
+  border-radius: 0;
+}
+.sd-root[data-mode='focus'] {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  z-index: 2147483645 !important;
+}
+.sd-root[data-mode='focus'] {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  max-width: none;
+  max-height: none;
+}
+.sd-root::backdrop {
+  background: var(--sd-background);
+}

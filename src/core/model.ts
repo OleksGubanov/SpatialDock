@@ -32,7 +32,7 @@ export interface Metrics {
   strip: number
   snap: number
 }
-export const defaults: Metrics = { along: 204, across: 64, strip: 34, snap: 7 }
+export const defaults: Metrics = { along: 204, across: 64, strip: 36, snap: 7 }
 export const defaultControl: Control = {
   side: 'top',
   align: 'start',
@@ -40,7 +40,7 @@ export const defaultControl: Control = {
   display: 'both',
   vertical: 'rotated',
   stripSide: 'auto',
-  thickness: 34,
+  thickness: 36,
 }
 export const horizontal = (side: Side) => side === 'top' || side === 'bottom'
 export const opposite: Record<Side, Side> = {
