@@ -23,7 +23,11 @@ interface Drag {
   newId: string
   command?: Command
 }
-export const makeId = () => globalThis.crypto.randomUUID()
+export const makeId = () =>
+  globalThis.crypto.randomUUID?.() ??
+  Array.from(globalThis.crypto.getRandomValues(new Uint32Array(4)), (x) =>
+    x.toString(16).padStart(8, '0'),
+  ).join('-')
 function atPoint(s: Layout, x: number, y: number) {
   return s.areas.find(({ rect: r }) => x >= r.left && x < r.right && y >= r.top && y < r.bottom)
 }
