@@ -1,5 +1,5 @@
 import { chromium } from 'playwright'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 
 const browser = await chromium.launch()
@@ -8,8 +8,14 @@ try {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   const url = 'https://oleksgubanov.github.io/SpatialDock/'
-  const response = await page.goto(url, { waitUntil: 'networkidle' })
+  const response = await page.goto(url + '?check=' + Date.now(), { waitUntil: 'networkidle' })
   assert.equal(response.status(), 200)
+  if (process.env.PUBLISHED_HTML) {
+    const actual = await response.body()
+    const published = await readFile(process.env.PUBLISHED_HTML)
+    assert.ok(actual.equals(published), 'The live HTML differs from gh-pages/index.html')
+    console.log('Live page matches gh-pages/index.html byte for byte', actual.length)
+  }
   await page.getByRole('button', { name: 'Non-slicing' }).click()
   const panels = page.locator('.sd-area:visible')
   assert.equal(await panels.count(), 5)

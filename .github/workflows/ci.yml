@@ -43,7 +43,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium --only-shell
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: published
+          persist-credentials: false
       - name: Verify the deployed Pages site
+        env:
+          PUBLISHED_HTML: published/index.html
         run: node tests/pages.mjs
       - uses: actions/upload-artifact@v4
         with:
