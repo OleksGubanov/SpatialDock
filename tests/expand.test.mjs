@@ -4,14 +4,14 @@ import { area, DockCore, empty, validate } from '../dist/core/index.js'
 
 function boxes(width, height, rows) {
   return {
-    version: 1,
+    version: 2,
     width,
     height,
     areas: rows.map(([left, top, right, bottom], i) => {
       const a = empty(i < 26 ? String.fromCharCode(65 + i) : 'dock-' + i, { left, top, right, bottom })
       a.content = 'view-' + a.id
       a.pins = ['p', a.id]
-      a.control.style = { border: i % 4 }
+
       return a
     }),
   }

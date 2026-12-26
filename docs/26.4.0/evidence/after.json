@@ -1,0 +1,594 @@
+{
+  "version": "26.4.0",
+  "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+  "cpus": 9,
+  "ram": 10451398656,
+  "node": "v24.24.0",
+  "core": {
+    "4": {
+      "ok": true,
+      "ms": [
+        0.031,
+        0.286,
+        0.657,
+        11.106
+      ]
+    },
+    "12": {
+      "ok": true,
+      "ms": [
+        0.071,
+        0.173,
+        0.385,
+        1.211
+      ]
+    },
+    "32": {
+      "ok": true,
+      "ms": [
+        0.231,
+        0.454,
+        0.582,
+        1.836
+      ]
+    },
+    "64": {
+      "ok": true,
+      "ms": [
+        0.644,
+        1.047,
+        3.938,
+        11.309
+      ]
+    },
+    "T-junction": {
+      "ok": true,
+      "ms": [
+        0.142,
+        0.396,
+        0.573,
+        1.281
+      ]
+    },
+    "Non-slicing": {
+      "ok": true,
+      "ms": [
+        0.027,
+        0.057,
+        0.144,
+        0.367
+      ]
+    },
+    "Reflow": {
+      "ok": true,
+      "ms": [
+        0.129,
+        0.377,
+        0.504,
+        1.154
+      ]
+    },
+    "Blocked": {
+      "ok": false,
+      "ms": [
+        0.028,
+        0.067,
+        0.158,
+        1.449
+      ]
+    }
+  },
+  "browser": [
+    {
+      "n": 4,
+      "rich": false,
+      "series": [
+        {
+          "type": "resize",
+          "ms": [
+            0.5,
+            0.7,
+            0.7,
+            0.7
+          ],
+          "intervals": [
+            16.7,
+            16.8,
+            16.8,
+            16.8
+          ],
+          "previews": 40,
+          "renders": 40,
+          "draws": 0,
+          "long": 0,
+          "missed": 0
+        },
+        {
+          "type": "theme",
+          "ms": [
+            0.9,
+            1.1,
+            1.4,
+            1.4
+          ],
+          "intervals": [
+            16.7,
+            16.8,
+            16.8,
+            16.8
+          ],
+          "previews": 0,
+          "renders": 40,
+          "draws": 0,
+          "long": 0,
+          "missed": 0
+        }
+      ],
+      "stats": {
+        "created": 0,
+        "disposed": 0,
+        "paints": 0
+      }
+    },
+    {
+      "n": 4,
+      "rich": true,
+      "series": [
+        {
+          "type": "resize",
+          "ms": [
+            1.9,
+            6.5,
+            7.1,
+            7.1
+          ],
+          "intervals": [
+            16.7,
+            16.7,
+            16.8,
+            16.8
+          ],
+          "previews": 40,
+          "renders": 40,
+          "draws": 0,
+          "long": 0,
+          "missed": 0
+        },
+        {
+          "type": "theme",
+          "ms": [
+            1.7,
+            2.9,
+            5.8,
+            5.8
+          ],
+          "intervals": [
+            16.7,
+            16.8,
+            16.8,
+            16.8
+          ],
+          "previews": 0,
+          "renders": 40,
+          "draws": 0,
+          "long": 0,
+          "missed": 0
+        }
+      ],
+      "stats": {
+        "created": 4,
+        "disposed": 4,
+        "paints": 188
+      }
+    },
+    {
+      "n": 12,
+      "rich": false,
+      "series": [
+        {
+          "type": "resize",
+          "ms": [
+            0.6,
+            0.9,
+            1.2,
+            1.2
+          ],
+          "intervals": [
+            16.7,
+            16.8,
+            16.8,
+            16.8
+          ],
+          "previews": 40,
+          "renders": 40,
+          "draws": 0,
+          "long": 0,
+          "missed": 0
+        },
+        {
+          "type": "theme",
+          "ms": [
+            1.7,
+            2.4,
+            3.9,
+            3.9
+          ],
+          "intervals": [
+            16.7,
+            16.7,
+            16.8,
+            16.8
+          ],
+          "previews": 0,
+          "renders": 40,
+          "draws": 0,
+          "long": 0,
+          "missed": 0
+        }
+      ],
+      "stats": {
+        "created": 0,
+        "disposed": 0,
+        "paints": 0
+      }
+    },
+    {
+      "n": 12,
+      "rich": true,
+      "series": [
+        {
+          "type": "resize",
+          "ms": [
+            2.9,
+            4.9,
+            7.1,
+            7.1
+          ],
+          "intervals": [
+            16.7,
+            16.8,
+            16.8,
+            16.8
+          ],
+          "previews": 40,
+          "renders": 40,
+          "draws": 0,
+          "long": 0,
+          "missed": 0
+        },
+        {
+          "type": "theme",
+          "ms": [
+            4.5,
+            5.2,
+            7.6,
+            7.6
+          ],
+          "intervals": [
+            16.7,
+            16.7,
+            16.8,
+            16.8
+          ],
+          "previews": 0,
+          "renders": 40,
+          "draws": 0,
+          "long": 0,
+          "missed": 0
+        }
+      ],
+      "stats": {
+        "created": 12,
+        "disposed": 12,
+        "paints": 396
+      }
+    },
+    {
+      "n": 32,
+      "rich": false,
+      "series": [
+        {
+          "type": "resize",
+          "ms": [
+            1,
+            1.6,
+            1.9,
+            1.9
+          ],
+          "intervals": [
+            16.7,
+            16.7,
+            16.7,
+            16.7
+          ],
+          "previews": 40,
+          "renders": 40,
+          "draws": 0,
+          "long": 0,
+          "missed": 0
+        },
+        {
+          "type": "theme",
+          "ms": [
+            3.9,
+            5.1,
+            6,
+            6
+          ],
+          "intervals": [
+            16.7,
+            16.7,
+            16.8,
+            16.8
+          ],
+          "previews": 0,
+          "renders": 40,
+          "draws": 0,
+          "long": 0,
+          "missed": 0
+        }
+      ],
+      "stats": {
+        "created": 0,
+        "disposed": 0,
+        "paints": 0
+      }
+    },
+    {
+      "n": 32,
+      "rich": true,
+      "series": [
+        {
+          "type": "resize",
+          "ms": [
+            6.2,
+            21.9,
+            33.6,
+            33.6
+          ],
+          "intervals": [
+            33.3,
+            50,
+            66.7,
+            66.7
+          ],
+          "previews": 40,
+          "renders": 40,
+          "draws": 0,
+          "long": 3,
+          "missed": 36
+        },
+        {
+          "type": "theme",
+          "ms": [
+            13.2,
+            15.5,
+            19.4,
+            19.4
+          ],
+          "intervals": [
+            16.7,
+            33.3,
+            33.4,
+            33.4
+          ],
+          "previews": 0,
+          "renders": 40,
+          "draws": 0,
+          "long": 0,
+          "missed": 10
+        }
+      ],
+      "stats": {
+        "created": 32,
+        "disposed": 32,
+        "paints": 736
+      }
+    },
+    {
+      "n": 64,
+      "rich": false,
+      "series": [
+        {
+          "type": "resize",
+          "ms": [
+            1.9,
+            3,
+            4.9,
+            4.9
+          ],
+          "intervals": [
+            16.7,
+            16.7,
+            16.8,
+            16.8
+          ],
+          "previews": 40,
+          "renders": 40,
+          "draws": 0,
+          "long": 0,
+          "missed": 0
+        },
+        {
+          "type": "theme",
+          "ms": [
+            8,
+            9.1,
+            16.2,
+            16.2
+          ],
+          "intervals": [
+            16.7,
+            16.7,
+            16.8,
+            16.8
+          ],
+          "previews": 0,
+          "renders": 40,
+          "draws": 0,
+          "long": 0,
+          "missed": 0
+        }
+      ],
+      "stats": {
+        "created": 0,
+        "disposed": 0,
+        "paints": 0
+      }
+    },
+    {
+      "n": 64,
+      "rich": true,
+      "series": [
+        {
+          "type": "resize",
+          "ms": [
+            14.8,
+            36,
+            90,
+            90
+          ],
+          "intervals": [
+            66.7,
+            116.7,
+            166.7,
+            166.7
+          ],
+          "previews": 40,
+          "renders": 40,
+          "draws": 0,
+          "long": 39,
+          "missed": 148
+        },
+        {
+          "type": "theme",
+          "ms": [
+            26.4,
+            31.2,
+            34.8,
+            34.8
+          ],
+          "intervals": [
+            49.9,
+            50.1,
+            83.3,
+            83.3
+          ],
+          "previews": 0,
+          "renders": 40,
+          "draws": 0,
+          "long": 1,
+          "missed": 63
+        }
+      ],
+      "stats": {
+        "created": 64,
+        "disposed": 64,
+        "paints": 1472
+      }
+    },
+    {
+      "n": "nested",
+      "rich": false,
+      "series": [
+        {
+          "type": "resize",
+          "ms": [
+            0.4,
+            0.5,
+            0.8,
+            0.8
+          ],
+          "intervals": [
+            16.7,
+            16.7,
+            16.8,
+            16.8
+          ],
+          "previews": 40,
+          "renders": 40,
+          "draws": 0,
+          "long": 0,
+          "missed": 0
+        },
+        {
+          "type": "theme",
+          "ms": [
+            1.9,
+            2.1,
+            2.3,
+            2.3
+          ],
+          "intervals": [
+            16.7,
+            16.7,
+            16.7,
+            16.7
+          ],
+          "previews": 0,
+          "renders": 40,
+          "draws": 0,
+          "long": 0,
+          "missed": 0
+        }
+      ],
+      "stats": {
+        "created": 0,
+        "disposed": 0,
+        "paints": 0
+      }
+    },
+    {
+      "n": "nested",
+      "rich": true,
+      "series": [
+        {
+          "type": "resize",
+          "ms": [
+            1.4,
+            1.6,
+            2.3,
+            2.3
+          ],
+          "intervals": [
+            16.7,
+            16.8,
+            16.8,
+            16.8
+          ],
+          "previews": 40,
+          "renders": 40,
+          "draws": 0,
+          "long": 0,
+          "missed": 0
+        },
+        {
+          "type": "theme",
+          "ms": [
+            4.3,
+            5.6,
+            6,
+            6
+          ],
+          "intervals": [
+            16.7,
+            16.7,
+            16.8,
+            16.8
+          ],
+          "previews": 0,
+          "renders": 40,
+          "draws": 0,
+          "long": 0,
+          "missed": 0
+        }
+      ],
+      "stats": {
+        "created": 7,
+        "disposed": 7,
+        "paints": 243
+      }
+    }
+  ],
+  "chromium": "143.0.7499.0"
+}

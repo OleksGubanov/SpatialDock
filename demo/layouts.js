@@ -69,7 +69,7 @@ const plans = {
 export const names = Object.keys(plans)
 export function preset(name) {
   return {
-    version: 1,
+    version: 2,
     width: 1200,
     height: 840,
     areas: plans[name].map(([x, y, u, v], i) =>
@@ -78,18 +78,9 @@ export function preset(name) {
         { left: x * 100, top: y * 70, right: u * 100, bottom: v * 70 },
         (name === 'Blocked' && i < 3) || (name === 'Reflow' && i > 0 && i < 4)
           ? { side: 'left' }
-          : name === 'Corners'
-            ? {
-                style: {
-                  cornerStyle: i ? 'filled' : 'folded',
-                  corner: 18,
-                  radius: 15,
-                  cornerColor: [82, 157, 248, 0.9],
-                },
-              }
-            : name === 'Chain'
-              ? { side: 'left', align: 'center' }
-              : {},
+          : name === 'Chain'
+            ? { side: 'left', align: 'center' }
+            : {},
       ),
     ),
   }

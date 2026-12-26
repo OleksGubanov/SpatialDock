@@ -63,7 +63,7 @@
   overflow: hidden;
 }
 .sd-area[data-active='true'] > .sd-frame {
-  --sd-frame-line: color-mix(in srgb, var(--sd-active-color) 36%, var(--sd-border-color));
+  --sd-frame-line: var(--sd-active-color);
 }
 .sd-content {
   isolation: isolate;
@@ -95,16 +95,6 @@
   cursor: crosshair;
   z-index: 4;
 }
-.sd-corner::before {
-  content: '';
-  width: var(--sd-corner-size);
-  height: var(--sd-corner-size);
-  position: absolute;
-  inset: calc(var(--sd-gap) / 2);
-  background: var(--sd-corner-background, var(--sd-muted));
-  clip-path: polygon(0 0, 100% 0, 0 100%);
-  opacity: 0.75;
-}
 .sd-corner[data-corner^='t'] {
   top: 0;
 }
@@ -116,24 +106,6 @@
 }
 .sd-corner[data-corner$='r'] {
   right: 0;
-}
-.sd-corner[data-corner='tr']::before {
-  transform: scaleX(-1);
-  left: auto;
-}
-.sd-corner[data-corner='br']::before {
-  transform: rotate(180deg);
-  top: auto;
-  left: auto;
-}
-.sd-corner[data-corner='bl']::before {
-  transform: scaleY(-1);
-  top: auto;
-}
-.sd-corner:hover::before,
-.sd-corner[data-drag]::before {
-  background: var(--sd-corner-highlight-color, var(--sd-preview-color));
-  opacity: 1;
 }
 .sd-edge:is([data-edge='left'], [data-edge='right']) {
   width: var(--sd-edge-hit-size);
@@ -486,9 +458,19 @@
   min-width: 0;
   justify-content: center;
 }
-.sd-form-buttons [data-action='applyControl'] {
-  background: var(--sd-active-bg);
-  color: var(--sd-active-color);
+.sd-control-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 26px;
+  align-items: center;
+  gap: 5px;
+}
+.sd-control-row .sd-item {
+  padding: 0;
+  justify-content: center;
+  font-size: 16px;
+}
+.sd-control-row label {
+  min-width: 0;
 }
 .sd-actions > .sd-group,
 .sd-style > .sd-group {
@@ -553,28 +535,36 @@
   pointer-events: auto;
 }
 
-.sd-area[data-corner-style='filled'] > .sd-corner {
-  width: var(--sd-corner-hit-size);
-  height: var(--sd-corner-hit-size);
-  max-width: 50%;
-  max-height: 50%;
+.sd-area {
+  --sd-tip: var(--sd-corner-background, var(--sd-muted));
 }
-.sd-area[data-corner-style='filled'] > .sd-corner::before {
-  content: none;
+.sd-area[data-active='true'] {
+  --sd-tip: var(--sd-active-color);
 }
-.sd-fill {
+.sd-corner > svg {
   position: absolute;
-  width: 50%;
-  height: 50%;
-  clip-path: polygon(0 0, var(--sd-diagonal) 0, 0 var(--sd-diagonal));
-  background: var(--sd-corner-background, var(--sd-muted));
   pointer-events: none;
-  z-index: 2;
+  fill: var(--sd-tip);
+  top: calc(var(--sd-gap) / 2);
+  left: calc(var(--sd-gap) / 2);
 }
-.sd-fill[data-tip^='t'] { top: 0; }
-.sd-fill[data-tip^='b'] { bottom: 0; }
-.sd-fill[data-tip$='l'] { left: 0; }
-.sd-fill[data-tip$='r'] { right: 0; }
-.sd-fill[data-tip='tr'] { transform: scaleX(-1); }
-.sd-fill[data-tip='bl'] { transform: scaleY(-1); }
-.sd-fill[data-tip='br'] { transform: rotate(180deg); }
+.sd-corner[data-corner='tr'] {
+  transform: scaleX(-1);
+}
+.sd-corner[data-corner='bl'] {
+  transform: scaleY(-1);
+}
+.sd-corner[data-corner='br'] {
+  transform: rotate(180deg);
+}
+.sd-area[data-corner-style='integrated'] > .sd-frame {
+  --sd-stop: var(--sd-tip) 0 var(--sd-cut), transparent var(--sd-cut);
+  background-image:
+    linear-gradient(135deg, var(--sd-stop)), linear-gradient(225deg, var(--sd-stop)),
+    linear-gradient(315deg, var(--sd-stop)), linear-gradient(45deg, var(--sd-stop));
+}
+.sd-unavailable {
+  padding: 18px;
+  color: var(--sd-muted);
+  overflow-wrap: anywhere;
+}

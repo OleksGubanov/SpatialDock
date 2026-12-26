@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 232" width="840" height="232">
+  <title>Сравнение геометрии при радиусе рамки 40, размере заливки 9 и внешнем отступе 2</title>
+  <defs>
+    <path id="panel" d="M0 60V40A40 40 0 0 1 40 0H60V60Z" fill="#192433"/>
+    <path id="edge" d="M0 60V40A40 40 0 0 1 40 0H60" fill="none" stroke="#97acc6" stroke-width="1"/>
+    <clipPath id="bounds"><use href="#panel"/></clipPath>
+  </defs>
+  <rect width="840" height="232" rx="12" fill="#101721"/>
+  <g font-family="system-ui,sans-serif" font-size="14" fill="#e0ecff">
+    <text x="26" y="30">A · внешний</text>
+    <text x="234" y="30">A · предел скругления</text>
+    <text x="438" y="30">Filled · 26.3</text>
+    <text x="646" y="30">B · встроенный</text>
+    <g transform="translate(26 52) scale(2.2)">
+      <use href="#panel"/><use href="#edge"/>
+      <path fill="#7bd5c4" d="M0 0H20.603L0 20.603Z"/>
+      <path d="M10.3015 10.3015L11.7157 11.7157" stroke="#ffbf6b" stroke-width="1"/>
+    </g>
+    <g transform="translate(234 52) scale(2.2)">
+      <use href="#panel"/><use href="#edge"/>
+      <circle cx="6.034" cy="6.034" r="6.034" fill="#7bd5c4"/>
+    </g>
+    <g transform="translate(438 52) scale(2.2)">
+      <use href="#panel"/>
+      <path fill="#7bd5c4" d="M0 0H32.4315L0 32.4315Z" clip-path="url(#bounds)"/>
+      <use href="#edge"/>
+    </g>
+    <g transform="translate(646 52) scale(2.2)">
+      <use href="#panel"/>
+      <path fill="#7bd5c4" d="M0 0H49L0 49Z" clip-path="url(#bounds)"/>
+      <use href="#edge"/>
+    </g>
+    <g fill="#b2c4dd" font-size="13">
+      <text x="26" y="213">Катет 20,60 px</text>
+      <text x="234" y="213">Радиус 6,03 px</text>
+      <text x="438" y="213">x + y = 32,43 px</text>
+      <text x="646" y="213">x + y = 49 px</text>
+    </g>
+  </g>
+</svg>

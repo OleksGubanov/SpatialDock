@@ -1,3 +1,4 @@
+import { authorize, register } from './authority.js'
 import { expand, type Extension } from './expand.js'
 import { compress } from './pressure.js'
 import { collapse, cut, fit, join, remove, insertEdge, restore, snap } from './geometry.js'
@@ -5,6 +6,7 @@ import {
   area,
   axisOf,
   defaults,
+  defaultControl,
   empty,
   end,
   ensure,
@@ -28,7 +30,8 @@ export type Command =
   | { type: 'split'; id: string; side: Side; at?: number; newId: string; content?: string | null }
   | { type: 'join' | 'partialJoin' | 'swap'; id: string; target: string }
   | ({ type: 'expand'; id: string } & Extension)
-  | { type: 'resize' | 'snap'; id: string; side: Side; at: number; threshold?: number }
+  | { type: 'resize'; algorithm?: Algorithm; id: string; side: Side; at: number; threshold?: number }
+  | { type: 'snap'; id: string; side: Side; at: number; threshold?: number }
   | {
       type: 'dock' | 'move'
       id: string
@@ -41,7 +44,7 @@ export type Command =
   | { type: 'attach'; id: string; item: Area; side: Side; replace?: boolean }
   | { type: 'collapse' | 'restore' | 'maximize' | 'focus'; id: string }
   | { type: 'restoreMaximized' | 'exit' | 'undo' | 'redo' }
-  | { type: 'control'; id: string; patch: Partial<Control> }
+  | { type: 'control'; id: string; patch: Partial<Control>; group?: string }
   | { type: 'pin'; id: string; content: string; pinned: boolean }
   | { type: 'replaceContentReference'; id: string; content: string | null }
   | { type: 'nest'; id: string; layout: Layout | null }
@@ -169,6 +172,13 @@ function change(s: Layout, cmd: Command, m: Metrics, algorithm: Algorithm) {
     }
     case 'snap':
     case 'resize':
+      if (cmd.type === 'resize' && cmd.algorithm !== undefined) {
+        ensure(
+          cmd.algorithm === 'proportional' || cmd.algorithm === 'sequential',
+          'Неизвестный алгоритм сжатия',
+        )
+        algorithm = cmd.algorithm
+      }
       compress(s, a, cmd.side, cmd.at, m, algorithm, cmd.threshold)
       break
     case 'collapse':
@@ -185,10 +195,14 @@ function change(s: Layout, cmd: Command, m: Metrics, algorithm: Algorithm) {
       a.content = cmd.content
       break
     case 'control': {
+      ensure(!a.collapsed || !('side' in cmd.patch), 'Сначала разверните док для смены стороны')
       ensure(
-        !a.collapsed ||
-          (!('side' in cmd.patch) && !('stripSide' in cmd.patch) && !('thickness' in cmd.patch)),
-        'Сначала разверните док для смены стороны или толщины',
+        Object.keys(cmd.patch).every((k) => Object.hasOwn(defaultControl, k)),
+        'Неизвестное свойство панели',
+      )
+      ensure(
+        cmd.group === undefined || (typeof cmd.group === 'string' && cmd.group.length > 0),
+        'Некорректная группа',
       )
       Object.assign(a.control, structuredClone(cmd.patch))
       Object.assign(s, fit(s, s.width, s.height, m))
@@ -203,17 +217,36 @@ function change(s: Layout, cmd: Command, m: Metrics, algorithm: Algorithm) {
   }
 }
 
+// v1 is an import format only. Never let its per-area styling affect fit.
 function migrate(initial: Layout, metrics: Metrics): Layout {
   const s = structuredClone(initial)
-  for (const { id } of s.areas) {
-    const a = area(s, id)
-    if (a.child) a.child = migrate(a.child, metrics)
-    if (a.collapsed && a.collapsed.side !== a.control.side) {
-      // Version 1 allowed a second, unrelated strip side. Reopen that
-      // presentation once; the original controller and references survive.
-      restore(s, a, metrics)
+  const seen = new Set<Layout>()
+  const legacy: Layout[] = []
+  function visit(layout: Layout, depth: number) {
+    ensure(
+      depth < 32 && !seen.has(layout) && Array.isArray(layout?.areas),
+      'Некорректная вложенная раскладка',
+    )
+    seen.add(layout)
+    const old = Number(layout.version) === 1 && typeof layout.version === 'number'
+    if (old) layout.version = 2
+    for (const a of layout.areas) {
+      if (old) {
+        const { side, align, order, display } = a.control
+        a.control = { side, align, order, display }
+      }
+      if (a.child) visit(a.child, depth + 1)
     }
+    if (old) legacy.push(layout)
   }
+  visit(s, 0)
+  validate(s)
+  for (const layout of legacy)
+    for (const a of [...layout.areas]) {
+      if (a.collapsed && a.collapsed.side !== a.control.side)
+        restore(layout, area(layout, a.id), metrics)
+    }
+  validate(s)
   return s
 }
 
@@ -228,11 +261,13 @@ export class DockCore {
   private listeners = new Set<() => void>()
   private guards = new Set<Guard>()
   private changing = false
+  private controlGroup?: string
   private strategy: Algorithm = 'proportional'
   get algorithm() {
     return this.strategy
   }
   setAlgorithm(value: Algorithm) {
+    ensure(!this.changing, 'Операция уже выполняется')
     ensure(value === 'proportional' || value === 'sequential', 'Неизвестный алгоритм сжатия')
     if (value === this.strategy) return
     this.strategy = value
@@ -243,11 +278,36 @@ export class DockCore {
     { algorithm = 'proportional', ...metrics }: Partial<Metrics> & { algorithm?: Algorithm } = {},
   ) {
     this.setAlgorithm(algorithm)
-    validate(initial)
     this.metrics = { ...defaults, ...metrics }
     this.w = initial.width
     this.h = initial.height
     this.source = fit(migrate(initial, this.metrics), this.w, this.h, this.metrics)
+    register(this, {
+      lock: () => {
+        ensure(!this.changing, 'Операция уже выполняется')
+        this.changing = true
+      },
+      unlock: () => {
+        this.changing = false
+      },
+      plan: (cmd) => {
+        const { layout } = this.plan(cmd)
+        this.allow(layout, cmd)
+        return layout
+      },
+      publish: (s) => {
+        this.source = s
+        this.previous = []
+        this.future = []
+        this.controlGroup = undefined
+      },
+      notify: () => this.notify(),
+      copyHistory: (old) => {
+        this.source = structuredClone(old.source)
+        this.previous = structuredClone(old.previous)
+        this.future = structuredClone(old.future)
+      },
+    })
   }
   get layout() {
     return fit(this.source, this.w, this.h, this.metrics)
@@ -280,9 +340,16 @@ export class DockCore {
     }
   }
   private notify() {
-    for (const f of this.listeners) f()
+    for (const f of this.listeners) {
+      try {
+        f()
+      } catch (error) {
+        console.error('SpatialDock observer', error)
+      }
+    }
   }
   viewport(w: number, h: number, metrics: Partial<Metrics> = {}) {
+    ensure(!this.changing, 'Операция уже выполняется')
     const m = { ...this.metrics, ...metrics }
     ensure(
       Object.values(m).every((x) => Number.isSafeInteger(x) && x >= 0) &&
@@ -342,6 +409,7 @@ export class DockCore {
   }
   preview(cmd: Command): Result {
     try {
+      authorize(this, cmd, true)
       return { ok: true, ...this.plan(cmd) }
     } catch (e) {
       return { ok: false, reason: e instanceof Error ? e.message : String(e) }
@@ -351,7 +419,10 @@ export class DockCore {
     const removed = this.source.areas.filter((a) => !next.areas.some((b) => b.id === a.id))
     if (removed.length)
       for (const guard of this.guards)
-        ensure(guard(structuredClone(removed), cmd) !== false, 'Внешнее приложение отменило закрытие')
+        ensure(
+          guard(structuredClone(removed), structuredClone(cmd)) !== false,
+          'Внешнее приложение отменило закрытие',
+        )
   }
   private transaction(work: () => void): Result {
     if (this.changing) return { ok: false, reason: 'Операция уже выполняется' }
@@ -368,8 +439,12 @@ export class DockCore {
   }
   execute(cmd: Command): Result {
     return this.transaction(() => {
+      const prepare = authorize(this, cmd)
       const next = this.plan(cmd)
       this.allow(next.layout, cmd)
+      prepare?.()
+      const group = cmd.type === 'control' && cmd.group ? JSON.stringify([cmd.id, cmd.group]) : undefined
+      if (!group || group !== this.controlGroup) this.controlGroup = undefined
       if (cmd.type === 'undo' || cmd.type === 'redo') {
         const undo = cmd.type === 'undo'
         ;(undo ? this.future : this.previous).push(this.source)
@@ -380,7 +455,8 @@ export class DockCore {
           this.previous = []
           this.future = []
         } else if (JSON.stringify(this.layout) !== JSON.stringify(next.layout)) {
-          this.previous.push(this.source)
+          if (!group || this.controlGroup !== group) this.previous.push(this.source)
+          this.controlGroup = group
           if (this.previous.length > 100) this.previous.shift()
           this.future = []
         }
@@ -392,12 +468,14 @@ export class DockCore {
   load(json: string): Result {
     return this.transaction(() => {
       ensure(!this.active, 'Выйдите из временного режима')
+      const imported = authorize(this, { type: 'import' })
       const input = JSON.parse(json) as Layout
-      validate(input)
       const parsed = migrate(input, this.metrics)
       fit(parsed, this.w, this.h, this.metrics)
       this.allow(parsed, 'import')
+      this.controlGroup = undefined
       this.source = parsed
+      imported?.()
       this.previous = []
       this.future = []
     })

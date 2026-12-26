@@ -32,12 +32,11 @@ export async function scale(browser) {
       await menu.click()
       const popup = p.locator('.sd-popup')
       await popup.locator('[name=side]').selectOption(side)
-      await popup.locator('[data-action=applyControl]').click()
+      await p.keyboard.press('Escape')
       await b.locator('[data-action=selector]').click()
       const r = await popup.boundingBox()
       assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.width <= 900 && r.y + r.height <= 600)
       await popup.locator('[data-content=flags]').click({ button: 'right' })
-      await b.locator('[data-action=selector]').click()
       await popup.locator('[data-content=notes]').click()
       assert.equal(await b.locator('[data-action=selector]').getAttribute('title'), 'Заметки')
     }

@@ -40,21 +40,36 @@ try {
 }
 const prefs = {
   algorithm: saved?.algorithm === 'sequential' ? 'sequential' : 'proportional',
-  showCollapse: saved?.showCollapse ?? false,
-  appearance: saved?.appearance ?? { sizes: {}, effects: {} },
+  showCollapse: saved?.showCollapse === true,
+  resizeModifier: ['Shift', 'Control', 'Alt', 'Meta'].includes(saved?.resizeModifier)
+    ? saved.resizeModifier
+    : 'Shift',
+  showResizeHint: saved?.showResizeHint !== false,
+  cancelKey: saved?.cancelKey ?? '',
+  appearance: {
+    ...saved?.appearance,
+    sizes: saved?.appearance?.sizes ?? {},
+    effects: saved?.appearance?.effects ?? {},
+  },
 }
+if (prefs.appearance.cornerStyle === 'folded') prefs.appearance.cornerStyle = 'external'
+if (prefs.appearance.cornerStyle === 'filled') prefs.appearance.cornerStyle = 'integrated'
+let pending
 function apply() {
-  for (const { renderer } of stores.values()) {
-    renderer.setAppearance(prefs.appearance)
-    renderer.setShowCollapse(prefs.showCollapse)
-  }
   save('preferences', JSON.stringify(prefs))
-}
-$('#algorithm').value = prefs.algorithm
-$('#algorithm').onchange = () => {
-  prefs.algorithm = $('#algorithm').value
-  for (const { renderer } of stores.values()) renderer.setAlgorithm(prefs.algorithm)
-  save('preferences', JSON.stringify(prefs))
+  if (pending !== undefined) return
+  pending = requestAnimationFrame(() => {
+    pending = undefined
+    for (const { renderer } of stores.values()) {
+      renderer.setAppearance(prefs.appearance)
+      renderer.setShowCollapse(prefs.showCollapse)
+      renderer.setAlgorithm(prefs.algorithm)
+      renderer.setResizeModifier(prefs.resizeModifier)
+      renderer.setShowResizeHint(prefs.showResizeHint)
+      renderer.setCancelKey(prefs.cancelKey)
+    }
+    update()
+  })
 }
 let name = names.includes(get('active')) ? get('active') : names[0]
 let theme = get('theme') === 'light' ? 'light' : 'dark'
@@ -64,7 +79,7 @@ const help = {
   Cascade: 'Потяните правый угол A до D. Обратите внимание на границу C и G.',
   Blocked: 'Потяните правый угол A в C. Верхний ряд слишком низкий для перестройки.',
   Reflow: 'Потяните правый верхний угол A в B. Соседи перестроятся под новой полосой.',
-  Corners: 'Слева — сгиб, справа — заливка 45°. Откройте «…» → «Размеры и уголки».',
+  Corners: 'Откройте «Настройки» → «Уголки». Меняйте радиус рамки и наблюдайте за всеми углами.',
   Grid: 'Тяните угол за границу для расширения. Shift при перетаскивании — явное объединение.',
   Columns: 'Тяните угол A в B. Повторите с Shift, чтобы объединить доки.',
   'T-junction': 'Потяните верхний правый угол A в B. Shift разрешает закрыть B.',
@@ -86,7 +101,9 @@ function update() {
       ? 'Потяните уголок внутрь, чтобы разделить док'
       : (help[name] ??
         (name === 'Chain'
-          ? 'Потяните первую границу вправо. Смените способ сжатия и сравните результат.'
+          ? 'Потяните первую границу вправо. Удерживайте ' +
+            prefs.resizeModifier +
+            ', чтобы временно сменить алгоритм.'
           : 'Уголок внутрь — разделить, наружу — расширить  ·  Shift — объединить'))
   if (core.mode) toggle(false)
 }
@@ -131,7 +148,7 @@ function setTheme(t) {
   theme = t
   document.body.dataset.sdTheme = t
   save('theme', t)
-  preferences($('#preferences'), prefs, theme, apply)
+  refreshPanel()
   $('#theme').title = t === 'light' ? 'Тёмная тема' : 'Светлая тема'
   for (const v of stores.values()) v.renderer.setTheme(t)
 }
@@ -169,5 +186,6 @@ document.addEventListener('keydown', (e) => {
     $(e.shiftKey ? '#redo' : '#undo').click()
   }
 })
+const refreshPanel = preferences($('#preferences'), prefs, () => theme, apply, setTheme)
 setTheme(theme)
 switchTo(name)

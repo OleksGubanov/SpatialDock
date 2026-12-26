@@ -15,6 +15,7 @@ export class Popup {
     private action: (key: string, value?: string) => void,
     private done: () => void,
     private setControl: (patch: Partial<Control>) => void,
+    private enabled: (name: string) => boolean,
   ) {
     const doc = c.doc
     this.events = new doc.defaultView!.AbortController()
@@ -71,10 +72,19 @@ export class Popup {
     const button = frame?.querySelector<HTMLElement>(
       ':scope > .sd-notch [data-action="' + this.anchor.dataset.action + '"]',
     )
+    if (!button && this.anchor.dataset.action === 'pins') {
+      // Removing the last overflowing pin replaces the trigger with the selector.
+      const fallback = frame?.querySelector<HTMLElement>(':scope > .sd-notch [data-action=selector]')
+      if (fallback) {
+        this.anchor = fallback
+        fallback.setAttribute('aria-expanded', 'true')
+        return
+      }
+    }
     if (!button) return this.close(false)
     this.anchor = button
     button.setAttribute('aria-expanded', 'true')
-    this.position()
+    if (this.node.classList.contains('sd-menu')) this.position()
   }
   private position() {
     const win = this.c.doc.defaultView!,
@@ -91,6 +101,7 @@ export class Popup {
     Object.assign(this.node.style, { left: px(x), top: px(Math.max(6, y)) })
   }
   private key(e: KeyboardEvent) {
+    if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return
     if (e.key === 'Escape') {
       e.preventDefault()
       e.stopImmediatePropagation()
@@ -152,7 +163,7 @@ export class Popup {
       const b = button(this.c, key, name, symbol)
       b.className = 'sd-item'
       b.setAttribute('role', 'menuitem')
-      b.disabled = disabled
+      b.disabled = disabled || !this.enabled(key)
       b.append(el(this.c.doc, 'span', '', name))
       b.onclick = () => {
         this.close()
@@ -179,12 +190,11 @@ export class Popup {
     item('newWindow', 'Открыть в новом окне', 'empty', !!mode)
     sep()
     item('close', 'Закрыть док', 'close', !!mode)
-    this.node.append(
-      customize(this.c.doc, this.a, (patch) => {
-        this.close()
-        this.setControl(patch)
-      }),
-    )
+    const panel = customize(this.c.doc, this.a, this.setControl)
+    if (!this.enabled('control'))
+      for (const el of panel.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('select,button'))
+        el.disabled = true
+    this.node.append(panel)
   }
   private palette(onlyPins: boolean) {
     const { doc, registry, palette: p } = this.c
@@ -251,10 +261,19 @@ export class Popup {
             (pinned ? 'Снять закрепление ' : 'Закрепить ') + item.name,
             'pin',
           )
+          pin.disabled = !this.enabled('pin')
+          b.disabled = !this.enabled('replaceContentReference')
           pin.setAttribute('aria-pressed', String(pinned))
           const toggle = () => {
-            this.close()
+            if (pin.disabled) return
             this.action('pin', item.id)
+            const active = this.a.pins.includes(item.id)
+            pin.setAttribute('aria-pressed', String(active))
+            pin.title = (active ? 'Снять закрепление ' : 'Закрепить ') + item.name
+            pin.setAttribute('aria-label', pin.title)
+          }
+          wrap.onmousedown = (e) => {
+            if (e.button === 2 || pin.contains(e.target as Node)) e.preventDefault()
           }
           wrap.oncontextmenu = (e) => {
             e.preventDefault()

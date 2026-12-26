@@ -8,20 +8,26 @@ export interface Effect {
   fillColor: RGBA
   strokeWidth: number
 }
+// Token, default, minimum, manual maximum, slider maximum (CSS pixels).
 export const sizes = {
-  radius: ['dock-radius', 3, 0, 18],
-  border: ['border-width', 1, 0, 5],
-  gutter: ['gap', 4, 0, 16],
-  corner: ['corner-size', 9, 4, 18],
-  cornerHit: ['corner-hit-size', 15, 10, 30],
-  edgeHit: ['edge-hit-size', 8, 2, 20],
-  notchDepth: ['notch-depth', 32, 26, 64],
-  notchRadius: ['radius', 10, 0, 20],
-  strip: ['collapsed-thickness', 36, 26, 120],
+  radius: ['dock-radius', 3, 0, 512, 64],
+  border: ['border-width', 1, 0, 64, 12],
+  gutter: ['gap', 4, 0, 128, 24],
+  corner: ['corner-size', 9, 0, 256, 48],
+  cornerGap: ['corner-clearance', 0, 0, 256, 48],
+  cornerRadius: ['corner-rounding', 0, 0, 256, 48],
+  cornerHit: ['corner-hit-size', 15, 4, 128, 32],
+  edgeHit: ['edge-hit-size', 8, 1, 128, 32],
+  notchDepth: ['notch-depth', 32, 0, 256, 64],
+  notchRadius: ['radius', 10, 0, 256, 64],
+  strip: ['collapsed-thickness', 36, 0, 512, 120],
+  iconSize: ['icon-size', 15, 6, 96, 32],
 } as const
+export const orientations = ['rotated', 'clockwise', 'counterclockwise', 'horizontal', 'icon'] as const
 export type Dimensions = Partial<Record<keyof typeof sizes, number>>
 export interface Appearance {
-  cornerStyle?: 'folded' | 'filled'
+  cornerStyle?: 'external' | 'integrated'
+  vertical?: (typeof orientations)[number]
   cornerColor?: RGBA
   sizes?: Dimensions
   effects?: Partial<Record<Operation, Partial<Effect>>>
@@ -49,13 +55,21 @@ function limit(n: number, lo: number, hi: number) {
 }
 export function color(value: RGBA) {
   if (!Array.isArray(value) || value.length !== 4) throw new Error('Нужны четыре канала RGBA')
-  return 'rgba(' + value.map((n, i) => limit(n, 0, i === 3 ? 1 : 255)).join(',') + ')'
+  return (
+    'rgba(' +
+    Array.from(value)
+      .map((n, i) => limit(n, 0, i === 3 ? 1 : 255))
+      .join(',') +
+    ')'
+  )
 }
 // Clear missing overrides so a reset returns to the stylesheet and host variables.
 export function appearanceRules(config: Appearance) {
   const rules = new Map<string, string>()
-  if (config.cornerStyle !== undefined && !['folded', 'filled'].includes(config.cornerStyle))
+  if (config.cornerStyle !== undefined && !['external', 'integrated'].includes(config.cornerStyle))
     throw Error('Неизвестный вид уголка')
+  if (config.vertical !== undefined && !orientations.includes(config.vertical))
+    throw Error('Неизвестное направление текста')
   rules.set('--sd-corner-background', config.cornerColor ? color(config.cornerColor) : '')
   for (const key of Object.keys(sizes) as (keyof typeof sizes)[]) {
     const [token, , min, max] = sizes[key],
@@ -68,7 +82,7 @@ export function appearanceRules(config: Appearance) {
     const accent = op === 'invalid' ? '--sd-invalid-color' : '--sd-preview-color'
     rules.set(
       prefix + 'stroke',
-      effect?.strokeWidth === undefined ? '' : limit(effect.strokeWidth, 1, 12) + 'px',
+      effect?.strokeWidth === undefined ? '' : limit(effect.strokeWidth, 1, 64) + 'px',
     )
     rules.set(
       prefix + 'outline',

@@ -148,7 +148,8 @@ export async function carried(p, use, begin, shot) {
         ([side, align]) => {
           const s = core.layout
           Object.assign(s.areas[1], { content: 't0', pins: ['t1', 't2'] })
-          Object.assign(s.areas[1].control, { side, align, style: { border: 3, notchDepth: 40 } })
+          Object.assign(s.areas[1].control, { side, align })
+          renderer.setAppearance({ sizes: { border: 3, notchDepth: 40 } })
           if (!core.load(JSON.stringify(s)).ok) throw Error('load')
         },
         [side, align],

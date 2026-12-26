@@ -37,7 +37,7 @@ export async function activity(p, use, shot) {
   await p.mouse.move(100, 350)
   assert.equal(await id(), 'B')
   await p.locator('.sd-style [name=side]').selectOption('bottom')
-  await p.locator('.sd-style [data-action=applyControl]').click()
+  await p.keyboard.press('Escape')
   assert.equal(await panel('B').locator('.sd-notch').getAttribute('data-side'), 'bottom')
   assert.equal(await panel('A').locator('.sd-notch').getAttribute('data-side'), 'top')
   await p.mouse.move(978, 210)
@@ -62,34 +62,37 @@ export async function tips(p, use, begin, shot) {
     await use({ layout: 'Columns', width: 1100, height: 700, options: { theme } })
     const a = p.locator('[data-id=A]'),
       b = p.locator('[data-id=B]')
-    assert.equal(await a.getAttribute('data-corner-style'), 'folded')
+    assert.equal(await a.getAttribute('data-corner-style'), 'external')
     assert.equal((await a.locator('.sd-corner').first().boundingBox()).width, 15)
     await b.locator('[data-action=menu]').click()
     const form = p.locator('.sd-style')
-    await form.locator('summary').click()
-    await form.locator('[name=cornerStyle]').selectOption('filled')
-    await form.locator('[name=cornerColor]').fill('215, 112, 40, 0.8')
-    await form.locator('[name=radius]').fill('18')
-    await form.locator('[name=corner]').fill('18')
-    await form.locator('[name=cornerHit]').fill('14')
-    await form.locator('[data-action=applyControl]').click()
-    assert.equal(await a.locator('.sd-fill').count(), 0)
-    assert.equal(await b.locator('.sd-fill').count(), 4)
+    assert.equal(await form.locator('[name=cornerStyle],[name=cornerColor],[name=radius]').count(), 0)
+    await p.keyboard.press('Escape')
+    await p.mouse.move(1200, 710)
+    await p.evaluate(() =>
+      renderer.setAppearance({
+        cornerStyle: 'integrated',
+        cornerColor: [215, 112, 40, 0.8],
+        sizes: { radius: 18, corner: 18, cornerHit: 14 },
+      }),
+    )
+    assert.equal(await a.locator('.sd-corner').count(), 4)
+    assert.equal(await b.locator('.sd-corner').count(), 4)
     await shot('tips-' + theme)
     for (const corner of ['tl', 'tr', 'bl', 'br']) {
-      const tip = b.locator('[data-tip=' + corner + ']')
-      const style = await tip.evaluate((n) => {
+      await p.mouse.move(1200, 710)
+      const style = await b.locator('.sd-frame').evaluate((n) => {
         const css = getComputedStyle(n)
         return [
-          css.backgroundColor,
-          css.clipPath,
-          getComputedStyle(n.parentNode).borderRadius,
-          getComputedStyle(n.parentNode).overflow,
+          css.backgroundImage,
+          css.getPropertyValue('--sd-diagonal'),
+          css.borderRadius,
+          css.overflow,
         ]
       })
-      assert.equal(style[0], 'rgba(215, 112, 40, 0.8)')
-      assert.ok(style[1].includes('polygon') && style[1].includes('28.54'), style[1])
-      assert.deepEqual(style.slice(2), ['18px', 'hidden'])
+      assert.equal(style[0].split('linear-gradient').length, 5)
+      assert.ok(style[0].includes('rgba(215, 112, 40, 0.8)'))
+      assert.deepEqual(style.slice(1), ['36px', '18px', 'hidden'])
       const h = b.locator('[data-corner=' + corner + ']')
       const r = await h.boundingBox()
       assert.equal(r.width, 14)
@@ -98,35 +101,53 @@ export async function tips(p, use, begin, shot) {
       await p.keyboard.press('Escape')
       await p.mouse.up()
     }
+    await p.mouse.move(1200, 710)
     await p.evaluate(() =>
       renderer.setAppearance({
-        cornerStyle: 'filled',
+        cornerStyle: 'integrated',
         cornerColor: [40, 80, 120, 1],
         sizes: { corner: 4, radius: 18, cornerHit: 24 },
       }),
     )
     assert.equal((await a.locator('.sd-corner').first().boundingBox()).width, 24)
-    assert.equal((await b.locator('.sd-corner').first().boundingBox()).width, 14)
+    assert.equal((await b.locator('.sd-corner').first().boundingBox()).width, 24)
     assert.equal(
       await a
-        .locator('.sd-fill')
+        .locator('.sd-corner')
         .first()
-        .evaluate((n) => getComputedStyle(n).backgroundColor),
-      'rgb(40, 80, 120)',
+        .evaluate((n) =>
+          getComputedStyle(n.parentNode.querySelector('.sd-frame')).backgroundImage.includes(
+            'rgb(40, 80, 120)',
+          ),
+        ),
+      true,
     )
     assert.equal(
       await b
-        .locator('.sd-fill')
+        .locator('.sd-corner')
         .first()
-        .evaluate((n) => getComputedStyle(n).backgroundColor),
-      'rgba(215, 112, 40, 0.8)',
+        .evaluate((n) =>
+          getComputedStyle(n.parentNode.querySelector('.sd-frame')).backgroundImage.includes(
+            'rgb(40, 80, 120)',
+          ),
+        ),
+      true,
     )
+    await p.evaluate(() =>
+      renderer.setAppearance({
+        cornerStyle: 'external',
+        sizes: { radius: 60, cornerRadius: 6, cornerGap: 3, cornerHit: 24, border: 4 },
+      }),
+    )
+    await a.locator('textarea').hover()
+    assert.equal(await b.locator('.sd-corner path').count(), 4)
+    await shot('external-' + theme)
     await b.locator('[data-action=menu]').click()
     await form.locator('[data-action=resetControl]').click()
     assert.equal((await b.locator('.sd-corner').first().boundingBox()).width, 24)
-    assert.equal(await b.locator('.sd-fill').count(), 4)
+    assert.equal(await b.locator('.sd-corner').count(), 4)
   }
-  console.log('A08 A09 local inheritance and reset, 8 real gestures on filled tips')
+  console.log('A08 A09 window inheritance and reset, 8 real gestures on filled tips')
 }
 
 export async function pointerAPI(p) {

@@ -23,7 +23,7 @@ function run(c, cmd) {
 }
 function boxes(rows, width = 1200, height = 800) {
   return {
-    version: 1,
+    version: 2,
     width,
     height,
     areas: rows.map(([left, top, right, bottom, control], i) =>
@@ -35,9 +35,9 @@ test('D203 D209 D210 use spare capacity, redistribute after a minimum, keep sett
   const s = boxes([
     [0, 0, 300, 800],
     [300, 0, 600, 800],
-    [600, 0, 1200, 800, { side: 'left', thickness: 100 }],
+    [600, 0, 1200, 800, { side: 'left' }],
   ])
-  const c = new DockCore(s, { along: 200 })
+  const c = new DockCore(s, { along: 200, strip: 100 })
   assert.equal(c.algorithm, 'proportional')
   const cmd = { type: 'resize', id: 'A', side: 'right', at: 390 }
   const widths = () => c.layout.areas.map((a) => span(a.rect, 'x'))
@@ -181,4 +181,20 @@ test('D207 D211 edge insertion uses the full continuous interval on both sides, 
   const short = engine(s, 'proportional', { along: 298 })
   assert.equal(short.execute(cmd).ok, false)
   assert.equal(short.serialize(), before)
+})
+
+test('P04 single-command algorithm override never mutates workspace strategy', () => {
+  const c = new DockCore(preset('Chain'))
+  const before = c.serialize()
+  const cmd = { type: 'resize', at: 388, id: 'A', side: 'right', algorithm: 'sequential' }
+  const projected = c.preview(cmd)
+  assert.ok(projected.ok)
+  assert.notDeepEqual(projected.layout, c.preview({ ...cmd, algorithm: undefined }).layout)
+  assert.equal(c.serialize(), before)
+  assert.deepEqual(c.execute(cmd), projected)
+  assert.equal(c.algorithm, 'proportional')
+  run(c, { type: 'undo' })
+  assert.equal(c.serialize(), before)
+  assert.equal(c.execute({ ...cmd, algorithm: 'bad' }).ok, false)
+  assert.equal(c.canRedo, true)
 })

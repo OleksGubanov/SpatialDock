@@ -2,6 +2,11 @@ import assert from 'node:assert/strict'
 
 export async function edges(p, panel, layout, begin, shot) {
   const strategy = p.locator('#algorithm')
+  const algorithm = async (value) => {
+    await p.locator('#settings').click()
+    await strategy.selectOption(value)
+    await p.locator('#dismiss').click()
+  }
   const dimensions = () =>
     p
       .locator('.sd-plane:visible>.sd-area')
@@ -21,7 +26,7 @@ export async function edges(p, panel, layout, begin, shot) {
   const before = await dimensions()
   const plane = p.locator('.sd-plane:visible')
   for (const kind of ['proportional', 'sequential']) {
-    await strategy.selectOption(kind)
+    await algorithm(kind)
     assert.deepEqual(await dimensions(), before)
     const json = await saved()
     await move('A', 'right', 180, 0)
@@ -33,6 +38,45 @@ export async function edges(p, panel, layout, begin, shot) {
       assert.ok(Math.abs(freed - (kind === 'proportional' ? 60 : k === 1 ? 180 : 0)) <= 1)
     }
     assert.equal((await plane.locator('.sd-line').boundingBox()).height, before[0][3])
+    const opposite = kind === 'sequential' ? 'proportional' : 'sequential'
+    const hint = plane.locator('.sd-hint')
+    let inverted
+    for (let j = 0; j < 4; j++) {
+      await p.keyboard.down('Shift')
+      assert.equal(await hint.getAttribute('data-algorithm'), opposite)
+      const widths = await dimensions()
+      assert.notDeepEqual(widths, during)
+      if (inverted) assert.deepEqual(widths, inverted)
+      inverted = widths
+      assert.equal(await strategy.inputValue(), kind)
+      assert.equal(await saved(), json)
+      await p.keyboard.up('Shift')
+      assert.deepEqual(await dimensions(), during)
+      assert.equal(await hint.getAttribute('data-algorithm'), kind)
+    }
+    await p.keyboard.down('Shift')
+    await shot('shift-' + kind)
+    await p.mouse.up()
+    await p.keyboard.up('Shift')
+    assert.deepEqual(await dimensions(), inverted)
+    await p.locator('#undo').click()
+    assert.deepEqual(await dimensions(), before)
+    assert.ok(await p.locator('#undo').isDisabled())
+    await p.locator('#redo').click()
+    assert.deepEqual(await dimensions(), inverted)
+    await p.locator('#undo').click()
+    for (const cancel of ['blur', 'Escape']) {
+      await move('A', 'right', 180, 0)
+      await p.keyboard.down('Shift')
+      if (cancel === 'blur') await p.evaluate(() => window.dispatchEvent(new Event('blur')))
+      else await p.keyboard.press('Escape')
+      await p.mouse.up()
+      await p.keyboard.up('Shift')
+      assert.deepEqual(await dimensions(), before)
+      assert.ok(await p.locator('#undo').isDisabled())
+    }
+    await move('A', 'right', 180, 0)
+    assert.deepEqual(await dimensions(), during)
     await shot('chain-' + kind)
     await p.mouse.up()
     assert.deepEqual(await dimensions(), during)
@@ -74,10 +118,26 @@ export async function edges(p, panel, layout, begin, shot) {
     assert.deepEqual(await dimensions(), wheel)
     await layout('Chain')
   }
+  for (const key of ['Control', 'Alt', 'Meta', 'Shift']) {
+    await p.locator('#settings').click()
+    await p.locator('[name=resizeModifier]').selectOption(key)
+    await p.locator('[name=showResizeHint]').setChecked(key === 'Shift')
+    await p.locator('#dismiss').click()
+    await move('A', 'right', 180, 0)
+    const baseline = await dimensions()
+    assert.equal(await plane.locator('.sd-hint').count(), key === 'Shift' ? 1 : 0)
+    await p.keyboard.down(key)
+    assert.notDeepEqual(await dimensions(), baseline)
+    await p.keyboard.up(key)
+    assert.deepEqual(await dimensions(), baseline)
+    await p.keyboard.press('Escape')
+    await p.mouse.up()
+  }
+  console.log('P04 modifier inversion, stationary pointer, remapping, blur, escape, history')
   await p.reload()
   await plane.waitFor()
   assert.equal(await strategy.inputValue(), 'sequential')
-  await strategy.selectOption('proportional')
+  await algorithm('proportional')
   await layout('T-junction')
   await p.locator('#reset').click()
   const initial = await dimensions()

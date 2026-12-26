@@ -14,6 +14,7 @@ import {
   type DockCore,
   type Layout,
   type Rect,
+  type Result,
   type Side,
 } from '../core/index.js'
 import { FlyingControl } from './flight.js'
@@ -21,9 +22,13 @@ import { box, el, px } from './controls.js'
 
 import type { Operation } from '../themes/index.js'
 
+export type ResizeModifier = 'Shift' | 'Alt' | 'Control' | 'Meta'
 interface Drag {
   lastPoint?: PointerEvent
+  frame?: number
+  queued?: PointerEvent
   expansion?: { key: string; layout: Layout }
+  candidate?: { key: string; result: Result }
   closing?: string
   invalid?: string
   flight?: FlyingControl
@@ -118,6 +123,9 @@ function choose(d: Drag, x: number, y: number, shift: boolean): { cmd: Command; 
 }
 export class Gestures {
   private drag?: Drag
+  get busy() {
+    return !!this.drag
+  }
   constructor(
     private plane: HTMLElement,
     private core: DockCore,
@@ -125,11 +133,19 @@ export class Gestures {
     signal: AbortSignal,
     private reflow: (s: Layout, moving?: string) => void,
     private cancelKey: () => string,
+    private modifier: () => ResizeModifier,
+    private showHint: () => boolean,
   ) {
     plane.ownerDocument.addEventListener(
       'keydown',
       (e) => {
-        if (!this.drag || (e.key !== 'Escape' && e.key !== this.cancelKey())) return
+        if (
+          e.isComposing ||
+          e.keyCode === 229 ||
+          !this.drag ||
+          (e.key !== 'Escape' && e.key !== this.cancelKey())
+        )
+          return
         e.preventDefault()
         e.stopImmediatePropagation()
         this.cancel()
@@ -141,6 +157,12 @@ export class Gestures {
         name,
         (e) => {
           const d = this.drag
+          if (e.isComposing || e.keyCode === 229 || e.repeat || !d) return
+          if (d.handle.dataset.edge && e.key === this.modifier()) {
+            const point = d.queued ?? d.lastPoint
+            d.queued = undefined
+            if (point) this.move(point, e.shiftKey, e.getModifierState(this.modifier()))
+          }
           if (e.key === 'Shift' && !e.repeat && d?.lastPoint && d.handle.dataset.corner)
             this.move(d.lastPoint, e.shiftKey)
         },
@@ -178,7 +200,29 @@ export class Gestures {
       { signal },
     )
     plane.addEventListener('pointerdown', (e) => this.down(e), { signal })
-    plane.addEventListener('pointermove', (e) => this.move(e), { signal })
+    plane.addEventListener(
+      'pointermove',
+      (e) => {
+        const d = this.drag
+        if (!d || e.pointerId !== d.pointer) return
+        // Native mouse moves usually arrive once per frame. Keep the first
+        // synchronous and coalesce additional edge samples. Commit always
+        // uses the pointerup coordinates, even before the next frame.
+        if (d.handle.dataset.edge) {
+          if (d.frame !== undefined) {
+            d.queued = e
+            return
+          }
+          d.frame = plane.ownerDocument.defaultView!.requestAnimationFrame(() => {
+            d.frame = undefined
+            if (d.queued && this.drag === d) this.move(d.queued)
+            d.queued = undefined
+          })
+        }
+        this.move(e)
+      },
+      { signal },
+    )
     plane.addEventListener(
       'pointerup',
       (e) => {
@@ -226,7 +270,15 @@ export class Gestures {
     handle.dataset.drag = ''
     this.clear()
     if (handle.dataset.edge) this.line(layout, source, handle.dataset.edge as Side, true)
-    this.drag = { source, layout, handle, pointer: e.pointerId, ...this.point(e), newId: makeId() }
+    this.drag = {
+      source,
+      layout,
+      handle,
+      lastPoint: e,
+      pointer: e.pointerId,
+      ...this.point(e),
+      newId: makeId(),
+    }
   }
   private clear() {
     for (const node of this.plane.querySelectorAll(
@@ -265,7 +317,7 @@ export class Gestures {
     } else box(overlay, r.left, r.top, span(r, 'x'), span(r, 'y'))
     this.plane.append(overlay)
   }
-  private move(e: PointerEvent, shift = e.shiftKey) {
+  private move(e: PointerEvent, shift = e.shiftKey, invert = e.getModifierState(this.modifier())) {
     const d = this.drag
     if (!d || e.pointerId !== d.pointer) return
     d.lastPoint = e
@@ -275,6 +327,7 @@ export class Gestures {
       return
     }
     this.clear()
+    const wasValid = !!d.command
     d.command = undefined
     d.closing = undefined
     const { x, y } = this.point(e)
@@ -294,12 +347,18 @@ export class Gestures {
         if (d.invalid) throw Error(d.invalid)
       }
       const { cmd, label } = choose(d, x, y, shift)
-      const key = cmd.type === 'expand' ? JSON.stringify(cmd) : ''
-      const reuse = d.expansion?.key === key ? d.expansion : undefined
-      const r = reuse ? { ok: true as const, layout: reuse.layout } : this.core.preview(cmd)
+      if (cmd.type === 'resize') {
+        const base = this.core.algorithm
+        cmd.algorithm = invert ? (base === 'sequential' ? 'proportional' : 'sequential') : base
+        hint.dataset.algorithm = cmd.algorithm
+      }
+      const key = JSON.stringify(cmd)
+      const reuse = d.candidate?.key === key && (wasValid || !d.candidate.result.ok)
+      const r = reuse ? d.candidate!.result : this.core.preview(cmd)
+      d.candidate = { key, result: r }
       if (!r.ok) throw Error(r.reason)
       d.command = cmd
-      if (grip) this.reflow(r.layout, d.source.id)
+      if (grip && !reuse) this.reflow(r.layout, d.source.id)
       if (cmd.type === 'expand') {
         if (!reuse) this.reflow(r.layout)
         d.expansion = { key, layout: r.layout }
@@ -313,7 +372,7 @@ export class Gestures {
       }
       const primary = area(r.layout, cmd.type === 'split' ? cmd.newId : d.source.id)
       if (cmd.type === 'resize') {
-        this.reflow(r.layout)
+        if (!reuse) this.reflow(r.layout)
         this.mark(primary.rect, 'resize')
         this.line(r.layout, primary, cmd.side)
       } else if (cmd.type === 'swap') {
@@ -323,7 +382,14 @@ export class Gestures {
       } else
         this.mark(primary.rect, cmd.type === 'split' ? 'split' : cmd.type === 'expand' ? 'join' : 'move')
       hint.textContent =
-        (d.closing ? 'Закроется док ' + d.closing : label) +
+        (cmd.type === 'resize'
+          ? (cmd.algorithm === 'sequential' ? 'Sequential' : 'Proportional') +
+            ' · ' +
+            this.modifier() +
+            ' ⇄'
+          : d.closing
+            ? 'Закроется док ' + d.closing
+            : label) +
         ' · ' +
         span(primary.rect, 'x') +
         ' × ' +
@@ -336,6 +402,7 @@ export class Gestures {
       const target = atPoint(d.extracted ?? d.layout, x, y)
       if (target) this.mark(target.rect, 'invalid', true)
     }
+    if (d.handle.dataset.edge && d.command && !this.showHint()) return
     this.plane.append(hint)
     const r = this.plane.parentElement!
     hint.style.left = clamp(x + 16, r.scrollLeft, r.scrollLeft + r.clientWidth - hint.offsetWidth) + 'px'
@@ -348,6 +415,7 @@ export class Gestures {
       return false
     }
     this.drag = undefined
+    if (d.frame !== undefined) this.plane.ownerDocument.defaultView!.cancelAnimationFrame(d.frame)
     d.flight?.remove()
     delete d.handle.dataset.drag
     if (this.plane.hasPointerCapture(d.pointer)) this.plane.releasePointerCapture(d.pointer)

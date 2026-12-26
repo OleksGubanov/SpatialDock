@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<title>SpatialDock · Редактор</title>
+<link rel="stylesheet" href="../dist/themes/base.css">
+<link rel="stylesheet" href="../dist/themes/light.css">
+<link rel="stylesheet" href="../dist/themes/dark.css">
+<style>body {margin:0} main {height:100dvh} textarea {width:100%;height:100%;box-sizing:border-box;resize:none}</style>
+<main></main>
+<script type="module">
+ import {DockCore,single} from '../dist/core/index.js'
+ import {DockRenderer} from '../dist/renderer/index.js'
+ import {component} from './component.js'
+ const layout=single()
+ layout.areas[0].content='notes'
+ const core=new DockCore(layout)
+ const notes=component('notes','Заметки',(root,{doc,instanceId})=>{
+   const input=doc.createElement('textarea')
+   input.placeholder='Введите текст и разделите док за уголок'
+   input.dataset.instance=instanceId
+   root.append(input)
+   return ()=>input.remove()
+ })
+ const renderer=new DockRenderer(document.querySelector('main'),core,{contents:[notes],theme:'light'})
+ window.addEventListener('pagehide',e=>{if(!e.persisted)renderer.destroy()})
+</script>
+</html>

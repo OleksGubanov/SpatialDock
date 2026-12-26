@@ -22,12 +22,12 @@ try {
   await p.locator('[data-name="T-junction"]').click()
   const dock = p.locator('section:visible>.sd-root>.sd-plane>.sd-area[data-id=B]')
   const select = dock.locator('[data-action=selector]')
+  await select.click()
   for (const [id, button] of [
     ['flags', 'right'],
     ['notes', 'right'],
     ['map', 'left'],
   ]) {
-    await select.click()
     await p.locator('.sd-popup [data-content=' + id + ']').click({ button })
   }
   await p.evaluate(() => {

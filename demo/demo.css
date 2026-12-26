@@ -373,3 +373,91 @@ header:has(#return:not([hidden])) nav {
     visibility: hidden;
   }
 }
+body > aside {
+  width: min(356px, calc(100vw - 54px));
+  top: clamp(58px, 12vh, 105px);
+  max-height: calc(100dvh - 153px);
+  padding: 0 16px 14px;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.caption {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bar);
+  padding: 12px 0 8px;
+  margin: 0;
+}
+#preferences h3 {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin: 15px 0 8px;
+  color: var(--mark);
+}
+#preferences p {
+  font-size: 12px;
+  color: var(--neutral);
+  line-height: 1.55;
+}
+#preferences .pref {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 28px;
+  gap: 0 6px;
+}
+#preferences .pref label {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  font-size: 12px;
+  gap: 5px;
+}
+#preferences .pref small {
+  color: var(--mark);
+  font-size: 10px;
+}
+#preferences .pref[data-inherited='true'] small {
+  color: var(--neutral);
+}
+#preferences .pref .alpha {
+  display: flex;
+  grid-column: 1;
+  padding-left: 45px;
+  margin-top: 0;
+}
+#preferences .pref select {
+  width: min(150px, 34vw);
+}
+#preferences .pref button {
+  margin: 0;
+  padding: 0;
+  font-size: 17px;
+  justify-content: center;
+}
+#preferences button:disabled {
+  opacity: 0.28;
+}
+#preferences .pref input[type='range'] {
+  grid-column: 1 / -1;
+  min-height: 14px;
+  width: 100%;
+  margin: 0 0 6px;
+  padding: 0;
+  accent-color: var(--mark);
+  cursor: pointer;
+}
+#preferences .reset-section {
+  color: var(--neutral);
+  font-size: 12px;
+}
+#preferences input:invalid {
+  outline: 1px solid var(--sd-invalid-color);
+}
+#reset-appearance {
+  margin: 12px 0 2px;
+}
+
+#preferences .pref[hidden] {
+  display: none;
+}

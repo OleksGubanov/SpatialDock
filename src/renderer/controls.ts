@@ -1,5 +1,5 @@
 import { horizontal, sideOf, type Area, type Mode, type Side } from '../core/index.js'
-import { icon, type IconName, type IconFactory } from '../themes/index.js'
+import { type Appearance, icon, type IconName, type IconFactory } from '../themes/index.js'
 export interface Content {
   id: string
   name: string
@@ -7,6 +7,13 @@ export interface Content {
   category?: string
   order?: number
   create: (ctx: { doc: Document; areaId: string; instanceId: string }) => HTMLElement
+  prepareTransfer?: (ctx: {
+    node: HTMLElement
+    areaId: string
+    instanceId: string
+    from: Document
+    to: Document
+  }) => false | void | { commit(): void; rollback(): void }
   dispose?: (node: HTMLElement) => void
 }
 export interface PaletteSection {
@@ -33,9 +40,11 @@ export interface Palette {
   padding?: number
 }
 export interface Context {
+  vertical: NonNullable<Appearance['vertical']>
   showCollapse: boolean
   doc: Document
   icons: Partial<Record<IconName, IconFactory>>
+  widths: Map<string, number>
   registry: Map<string, Content>
   palette: Palette
   theme: 'light' | 'dark'
@@ -54,7 +63,11 @@ export const el = <T extends keyof HTMLElementTagNameMap>(
 export function glyph(c: Context, name: IconName, factory?: IconFactory) {
   const wrap = el(c.doc, 'span', 'sd-icon')
   wrap.setAttribute('aria-hidden', 'true')
-  wrap.append((factory ?? c.icons[name])?.(c.doc) ?? icon(name, c.doc))
+  try {
+    wrap.append((factory ?? c.icons[name])?.(c.doc) ?? icon(name, c.doc))
+  } catch {
+    wrap.append(icon(name, c.doc))
+  }
   return wrap
 }
 export function button(
@@ -78,13 +91,14 @@ export function measure(root: HTMLElement) {
     const n = parseFloat(css.getPropertyValue('--sd-' + name))
     return Number.isFinite(n) ? Math.round(n) : fallback
   }
-  const hit = read('hit', 22),
+  const iconSize = read('icon-size', 15),
+    hit = Math.max(read('hit', 22), iconSize + 4),
     gap = read('gap', 4),
     padding = read('padding', 5),
-    radius = read('radius', 10)
+    radius = Math.min(read('radius', 10), Math.max(10, Math.floor(read('notch-depth', 32) / 2)))
   const cornerSize = read('corner-size', 9),
     cornerHit = read('corner-hit-size', 15)
-  const corner = Math.max(cornerSize + Math.ceil(gap / 2), cornerHit),
+  const corner = cornerHit,
     space = read('control-gap', 2),
     border = read('border-width', 1)
   const depth = Math.max(hit + 4, read('notch-depth', 32)),
@@ -94,6 +108,10 @@ export function measure(root: HTMLElement) {
   const across = Math.max(64, depth + gap + 2 * border + 16)
   return {
     hit,
+    iconSize,
+    cornerGap: read('corner-clearance', 0),
+    cornerRadius: read('corner-rounding', 0),
+    edgeHit: read('edge-hit-size', 8),
     gap,
     padding,
     radius,
@@ -104,7 +122,7 @@ export function measure(root: HTMLElement) {
     border,
     depth,
     shoulder,
-    frameRadius: read('dock-radius',3),
+    frameRadius: read('dock-radius', 3),
     strip,
     along,
     across,
@@ -126,19 +144,22 @@ function shape(c: Context, side: Side, length: number, depth: number, r: number)
     const d = flip ? depth - y : y
     return horizontal(side) ? x + ' ' + d : d + ' ' + x
   }
-  const p = (x: number, y: number) => pt(length - x, y)
-  const t = depth - 0.5
-  path.setAttribute(
-    'd',
-    [
-      'M' + pt(0, 0.5),
-      'C' + pt(r, 0.5) + ' ' + pt(r * 0.42, t) + ' ' + pt(r * 1.5, t),
-      'L' + p(r * 1.5, t),
-      'C' + p(r * 0.42, t) + ' ' + p(r, 0.5) + ' ' + p(0, 0.5),
-    ].join(' '),
-  )
+  const update = (length: number) => {
+    const p = (x: number, y: number) => pt(length - x, y)
+    const t = depth - 0.5
+    path.setAttribute(
+      'd',
+      [
+        'M' + pt(0, 0.5),
+        'C' + pt(r, 0.5) + ' ' + pt(r * 0.42, t) + ' ' + pt(r * 1.5, t),
+        'L' + p(r * 1.5, t),
+        'C' + p(r * 0.42, t) + ' ' + p(r, 0.5) + ' ' + p(0, 0.5),
+      ].join(' '),
+    )
+  }
+  update(length)
   svg.append(path)
-  return svg
+  return { svg, update }
 }
 export function notch(
   c: Context,
@@ -152,7 +173,8 @@ export function notch(
   const folded = !!a.collapsed && !mode
   const side = folded ? sideOf(a) : a.control.side
   const vertical = !horizontal(side)
-  const { align, order, vertical: orientation, display } = a.control
+  const { align, order, display } = a.control
+  const orientation = c.vertical
   const host = el(c.doc, 'div', 'sd-notch')
   host.dataset.vertical = String(vertical)
   host.dataset.side = side
@@ -188,12 +210,17 @@ export function notch(
   const textRoom = capacity - pinCount * (hit + space)
   const sideways = vertical && orientation === 'horizontal'
   let depth = m.depth
-  const measure = el(c.doc, 'span', 'sd-title', name)
-  measure.style.cssText =
-    'position:absolute;visibility:hidden;font-weight:600;width:max-content;max-width:none'
-  frame.append(measure)
-  const natural = Math.ceil(measure.getBoundingClientRect().width) + 2
-  measure.remove()
+  let natural = c.widths.get(name)
+  if (natural === undefined) {
+    const label = el(c.doc, 'span', 'sd-title', name)
+    label.style.cssText =
+      'position:absolute;visibility:hidden;font-weight:600;width:max-content;max-width:none'
+    frame.append(label)
+    natural = label.offsetWidth + 2
+    label.remove()
+    if (c.widths.size >= 256) c.widths.clear()
+    c.widths.set(name, natural)
+  }
   const textOnly = display === 'text'
   const maxText = sideways
     ? Math.min(155, width - 2 * border - 40 - (textOnly ? 0 : hit) - 12)
@@ -248,6 +275,27 @@ export function notch(
     align === 'start' ? corner : align === 'end' ? extent - corner - length : (extent - length) / 2
   if (vertical) box(host, side === 'left' ? 0 : width - depth, offset, depth, length)
   else box(host, offset, side === 'top' ? 0 : height - depth, length, depth)
-  host.append(shape(c, side, length, depth, m.radius), row)
-  return { host, side, depth }
+  const outline = shape(c, side, length, depth, m.radius)
+  host.append(outline.svg, row)
+  // With all pins and the full title visible, an aligned controller can
+  // keep its DOM until the available length falls below this threshold.
+  const full =
+    display === 'icon' || (vertical && orientation === 'icon') || text === Math.min(natural, 160)
+  if (side === 'top' && align === 'start' && text && !hidden) {
+    const title = selector.querySelector<HTMLElement>('.sd-title')!
+    const base = length - text
+    let last = text
+    const resizeTitle = (width: number) => {
+      const next = Math.min(160, natural!, width - 2 * corner - base)
+      if (last === next) return
+      last = next
+      title.style.width = px(next)
+      selector.style.width = px(selSize + next - text)
+      host.style.width = px(base + next)
+      outline.update(base + next)
+    }
+    return { host, side, depth, reusable: base + 2 * corner + 30, resizeTitle }
+  }
+  const reusable = !sideways && !hidden && full ? length + corner * 2 : Infinity
+  return { host, side, depth, reusable }
 }

@@ -1,0 +1,75 @@
+{
+  "chromium": "143.0.7499.0",
+  "interactionTrees": [
+    [
+      "DIV",
+      "style",
+      "width",
+      "height",
+      "data-captured"
+    ],
+    [
+      "DIV",
+      "height",
+      "style",
+      "style",
+      "width"
+    ],
+    [
+      "DIV",
+      "width",
+      "height",
+      "style",
+      "style"
+    ],
+    [
+      "DIV",
+      "style",
+      "style",
+      "width",
+      "height"
+    ]
+  ],
+  "samples": [
+    {
+      "documents": 1,
+      "nodes": 11,
+      "jsEventListeners": 16,
+      "detached": 0,
+      "trees": [],
+      "jsHeap": 1845192
+    },
+    {
+      "documents": 1,
+      "nodes": 11,
+      "jsEventListeners": 16,
+      "detached": 0,
+      "trees": [],
+      "jsHeap": 1907404
+    },
+    {
+      "documents": 1,
+      "nodes": 11,
+      "jsEventListeners": 16,
+      "detached": 0,
+      "trees": [],
+      "jsHeap": 1910824
+    },
+    {
+      "documents": 1,
+      "nodes": 11,
+      "jsEventListeners": 16,
+      "detached": 0,
+      "trees": [],
+      "jsHeap": 1911148
+    },
+    {
+      "documents": 1,
+      "nodes": 11,
+      "jsEventListeners": 16,
+      "detached": 0,
+      "trees": [],
+      "jsHeap": 1922820
+    }
+  ]
+}

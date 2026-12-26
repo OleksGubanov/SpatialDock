@@ -23,7 +23,7 @@ function commit(c, cmd) {
 }
 test('A01 a full-width intervening dock separates collinear cuts', () => {
   const s = {
-    version: 1,
+    version: 2,
     width: 1200,
     height: 900,
     areas: [

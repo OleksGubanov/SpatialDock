@@ -1,14 +1,17 @@
 import { operations, sizes, defaultEffect } from '../dist/themes/index.js'
 const labels = {
   radius: 'Радиус дока',
-  border: 'Рамка',
+  border: 'Толщина рамки',
   gutter: 'Зазор',
-  corner: 'Уголок',
+  corner: 'Добавка D',
   cornerHit: 'Захват уголка',
-  edgeHit: 'Захват границы с каждой стороны',
+  edgeHit: 'Захват границы',
   notchDepth: 'Глубина бровки',
   notchRadius: 'Изгиб бровки',
   strip: 'Полоса',
+  iconSize: 'Иконки',
+  cornerGap: 'Отступ от рамки',
+  cornerRadius: 'Скругление вершин',
 }
 const actions = {
   resize: 'Размер',
@@ -17,150 +20,325 @@ const actions = {
   join: 'Объединение',
   invalid: 'Ошибка вставки',
 }
+const styles = { external: 'Внешний', integrated: 'Встроенный 45°' }
 function make(tag, attrs = {}, text = '') {
-  const node = document.createElement(tag)
-  Object.assign(node, attrs)
+  const node = Object.assign(document.createElement(tag), attrs)
   node.textContent = text
   return node
 }
-function labeled(name, input) {
-  const label = make('label', {}, name)
-  label.append(input)
-  return label
+function select(name, choices) {
+  const field = make('select', { name })
+  for (const [value, label] of Object.entries(choices)) field.add(new Option(label, value))
+  return field
 }
-function number(name, min, max, value, change, step = 1) {
-  const input = make('input', { type: 'number', name, min, max, value, step })
-  input.onchange = () => {
-    if (input.value === '' || !input.checkValidity()) input.value = value
-    else {
-      value = +input.value
-      change(value)
-    }
+function label(name, field) {
+  const row = make('label', {}, name)
+  row.append(field)
+  return row
+}
+export function preferences(node, state, theme, apply, setTheme) {
+  const a = state.appearance
+  const sync = []
+  function refresh() {
+    for (const update of sync) update()
   }
-  return input
-}
-function check(name, checked, change) {
-  const input = make('input', { type: 'checkbox', name, checked })
-  input.onchange = () => change(input.checked)
-  return input
-}
-export function preferences(node, state, theme, apply) {
-  const appearance = state.appearance
-  const geometry = make('details')
-  geometry.append(make('summary', {}, 'Размеры · px'))
-  for (const [key, [, normal, min, max]] of Object.entries(sizes)) {
-    const field = number(key, min, max, appearance.sizes[key] ?? normal, (value) => {
-      appearance.sizes[key] = value
-      apply()
-    })
-    geometry.append(labeled(labels[key], field))
-  }
-  const corners = make('details')
-  const kind = make('select', { name: 'cornerStyle' })
-  kind.add(new Option('Из темы', ''))
-  kind.add(new Option('Сгиб', 'folded'))
-  kind.add(new Option('Заливка 45°', 'filled'))
-  kind.value = appearance.cornerStyle ?? ''
-  kind.onchange = () => {
-    if (kind.value) appearance.cornerStyle = kind.value
-    else delete appearance.cornerStyle
+  function commit() {
+    for (const [key, values] of Object.entries(a.effects))
+      if (!Object.keys(values).length) delete a.effects[key]
+    refresh()
     apply()
   }
-  const rgb = appearance.cornerColor ?? (theme === 'dark' ? [166, 178, 195, 1] : [101, 116, 137, 1])
-  const picker = make('input', {
-    name: 'cornerColor',
-    type: 'color',
-    value:
-      '#' +
-      rgb
-        .slice(0, 3)
-        .map((n) => Math.round(n).toString(16).padStart(2, '0'))
-        .join(''),
+  const action = (text, onclick) => make('button', { type: 'button', onclick }, text)
+  const title = (text) => node.append(make('h3', {}, text))
+  const algorithm = select('algorithm', { proportional: 'Proportional', sequential: 'Sequential' })
+  algorithm.id = 'algorithm'
+  algorithm.onchange = () => {
+    state.algorithm = algorithm.value
+    commit()
+  }
+  const collapse = make('input', { type: 'checkbox', name: 'showCollapse' })
+  collapse.onchange = () => {
+    state.showCollapse = collapse.checked
+    commit()
+  }
+  title('Поведение')
+  node.append(label('Сжатие', algorithm), label('Кнопка сворачивания', collapse))
+  const themeSelect = select('theme', { dark: 'Тёмная', light: 'Светлая' })
+  themeSelect.onchange = () => setTheme(themeSelect.value)
+  sync.push(() => {
+    themeSelect.value = theme()
+    algorithm.value = state.algorithm
+    collapse.checked = state.showCollapse
   })
-  const opacity = number('cornerAlpha', 0, 1, rgb[3], updateCorner, 0.01)
-  function updateCorner() {
-    appearance.cornerColor = [1, 3, 5]
-      .map((i) => parseInt(picker.value.slice(i, i + 2), 16))
-      .concat(+opacity.value)
-    apply()
-  }
-  picker.onchange = updateCorner
-  corners.append(
-    make('summary', {}, 'Уголки'),
-    labeled('Вид уголка', kind),
-    labeled('Цвет', picker),
-    labeled('Непрозрачность', opacity),
-  )
-  const effects = make('details', { open: true })
-  const selector = make('select', { name: 'operation' })
-  selector.setAttribute('aria-label', 'Жест')
-  for (const key of operations) selector.add(new Option(actions[key], key))
-  selector.value = node.querySelector('[name=operation]')?.value ?? 'resize'
-  const inputs = make('div', { className: 'effects' })
-  function draw() {
-    const key = selector.value
-    const style = { ...defaultEffect(key, theme), ...appearance.effects[key] }
-    const update = (name, value) => {
-      ;(appearance.effects[key] ??= {})[name] = value
-      apply()
-    }
-    inputs.replaceChildren()
-    for (const [prop, name] of [
-      ['outline', 'Контур'],
-      ['fill', 'Заливка'],
-    ]) {
-      const row = make('div', { className: 'channels' })
-      const toggle = check(prop, style[prop], (v) => update(prop, v))
-      const rgba = [...style[prop + 'Color']]
-      const color = make('input', {
-        type: 'color',
-        name: prop + 'Color',
-        value:
-          '#' +
-          rgba
-            .slice(0, 3)
-            .map((c) => c.toString(16).padStart(2, '0'))
-            .join(''),
-      })
-      color.setAttribute('aria-label', name + ' RGB')
-      color.onchange = () => {
-        for (let i = 0; i < 3; i++) rgba[i] = parseInt(color.value.slice(i * 2 + 1, i * 2 + 3), 16)
-        update(prop + 'Color', [...rgba])
+  title('Оформление')
+  node.append(label('Тема', themeSelect))
+  function group(name, id) {
+    const section = make('details', { id })
+    const clear = []
+    const reset = action('Сбросить раздел', () => {
+      if (id === 'effects') a.effects = {}
+      else clear.forEach((f) => f())
+      commit()
+    })
+    reset.className = 'reset-section'
+    section.append(make('summary', {}, name), reset)
+    node.append(section)
+    return (
+      name,
+      field,
+      get,
+      key,
+      fallback,
+      extra = [],
+      read = () => field.value,
+      write = (v) => (field.value = v),
+    ) => {
+      const box = make('div', { className: 'pref' })
+      const restore = () => {
+        delete get()[key]
       }
-      const alpha = number(
-        prop + 'Alpha',
-        0,
-        1,
-        rgba[3],
-        (a) => {
-          rgba[3] = a
-          update(prop + 'Color', [...rgba])
-        },
-        0.01,
-      )
-      alpha.setAttribute('aria-label', name + ' альфа')
-      row.append(labeled(name, toggle), color, labeled('α', alpha))
-      inputs.append(row)
+      clear.push(restore)
+      const reset = action('↺', () => {
+        restore()
+        commit()
+      })
+      reset.dataset.reset = key
+      reset.title = 'Из темы · ' + name
+      reset.setAttribute('aria-label', 'Сбросить · ' + name)
+      const status = make('small')
+      const row = label(name, field)
+      row.prepend(status)
+      box.append(row, reset, ...extra)
+      section.insertBefore(box, section.lastChild)
+      const update = () => {
+        const inherited = get()[key] === undefined
+        reset.disabled = inherited
+        status.textContent = inherited ? 'Тема' : 'Своё'
+        box.dataset.inherited = String(inherited)
+        write(inherited ? fallback() : get()[key])
+      }
+      sync.push(update)
+      const oninput = () => {
+        if (field.type === 'number' && (!field.value || !field.checkValidity())) return
+        get()[key] = read()
+        commit()
+      }
+      field.oninput = oninput
+      field.onblur = update
+      return oninput
     }
-    inputs.append(
-      labeled(
-        'Толщина линии · px',
-        number('strokeWidth', 1, 12, style.strokeWidth, (n) => update('strokeWidth', n), 0.5),
-      ),
+  }
+  function number(add, name, key, get, fallback, min, max, rangeMax, step = 1) {
+    const input = make('input', {
+      type: 'number',
+      name: key,
+      min,
+      max,
+      step,
+      title: min + ' – ' + max + ' px',
+    })
+    const slider = make('input', { type: 'range', min, max: rangeMax, step })
+    slider.setAttribute('aria-label', name + ' · ползунок')
+    const change = add(
+      name,
+      input,
+      get,
+      key,
+      fallback,
+      [slider],
+      () => input.valueAsNumber,
+      (v) => {
+        if (document.activeElement !== input || input.valueAsNumber !== v) input.value = v
+        slider.value = v
+      },
+    )
+    slider.oninput = () => {
+      input.value = slider.value
+      change()
+    }
+  }
+  function dimension(add, key) {
+    const [, normal, min, max, rangeMax = max] = sizes[key]
+    number(
+      add,
+      labels[key],
+      key,
+      () => a.sizes,
+      () => normal,
+      min,
+      max,
+      rangeMax,
     )
   }
-  selector.onchange = draw
-  draw()
-  effects.append(make('summary', {}, 'Подсветка жестов'), labeled('Действие', selector), inputs)
-  const reset = make('button', { type: 'button' }, 'Сбросить оформление')
-  reset.onclick = () => {
-    state.appearance = { sizes: {}, effects: {} }
-    apply()
-    preferences(node, state, theme, apply)
+  function rgba(add, name, key, get, fallback) {
+    const picker = make('input', { type: 'color', name: key })
+    const opacity = make('input', {
+      type: 'number',
+      name: key.replace('Color', 'Alpha'),
+      min: 0,
+      max: 1,
+      step: 0.01,
+    })
+    const alpha = label('Непрозрачность', opacity)
+    alpha.className = 'alpha'
+    const change = add(
+      name,
+      picker,
+      get,
+      key,
+      fallback,
+      [alpha],
+      () =>
+        [1, 3, 5].map((i) => parseInt(picker.value.slice(i, i + 2), 16)).concat(opacity.valueAsNumber),
+      (v) => {
+        picker.value =
+          '#' +
+          v
+            .slice(0, 3)
+            .map((x) => Math.round(x).toString(16).padStart(2, '0'))
+            .join('')
+        if (document.activeElement !== opacity || opacity.valueAsNumber !== v[3]) opacity.value = v[3]
+      },
+    )
+    opacity.oninput = () => {
+      if (opacity.value && opacity.checkValidity()) change()
+    }
+    opacity.onblur = refresh
   }
-  const button = check('showCollapse', state.showCollapse, (v) => {
-    state.showCollapse = v
-    apply()
+  const frame = group('Рамка и зазор · px', 'frame')
+  for (const key of ['radius', 'border', 'gutter']) dimension(frame, key)
+  const corners = group('Уголки', 'corners')
+  corners(
+    'Вид',
+    select('cornerStyle', styles),
+    () => a,
+    'cornerStyle',
+    () => Object.keys(styles)[0],
+  )
+  rgba(
+    corners,
+    'Цвет',
+    'cornerColor',
+    () => a,
+    () => (theme() === 'dark' ? [166, 178, 195, 1] : [101, 116, 137, 1]),
+  )
+  for (const key of ['corner', 'cornerGap', 'cornerRadius']) if (key in sizes) dimension(corners, key)
+  const controls = group('Бровка и полоса · px', 'controller')
+  for (const key of ['notchDepth', 'notchRadius', 'strip', 'iconSize'])
+    if (key in sizes) dimension(controls, key)
+  controls(
+    'Текст сбоку',
+    select('vertical', {
+      rotated: 'По стороне',
+      clockwise: '+90°',
+      counterclockwise: '−90°',
+      horizontal: 'Горизонтально',
+      icon: 'Только иконка',
+    }),
+    () => a,
+    'vertical',
+    () => 'rotated',
+  )
+  sync.push(() => {
+    for (const key of ['corner', 'cornerGap', 'cornerRadius']) {
+      node.querySelector('[name=' + key + ']').closest('.pref').hidden =
+        (key === 'corner') !== (a.cornerStyle === 'integrated')
+    }
   })
-  node.replaceChildren(labeled('Кнопка сворачивания', button), geometry, corners, effects, reset)
+  const effects = group('Подсветка жестов', 'effects')
+  const selector = select('operation', Object.fromEntries(operations.map((k) => [k, actions[k]])))
+  document.querySelector('#effects').firstChild.after(label('Действие', selector))
+  selector.onchange = refresh
+  const getEffect = () => a.effects[selector.value] ?? {}
+  function effect(name, input, _, key, fallback, extra, read, write) {
+    const change = effects(name, input, getEffect, key, fallback, extra, read, write)
+    return (input.oninput = () => {
+      a.effects[selector.value] ??= {}
+      change()
+    })
+  }
+  for (const [key, name] of [
+    ['outline', 'Контур'],
+    ['fill', 'Заливка'],
+  ]) {
+    const check = make('input', { type: 'checkbox', name: key })
+    const normal = () => defaultEffect(selector.value, theme())
+    effect(
+      name,
+      check,
+      null,
+      key,
+      () => normal()[key],
+      [],
+      () => check.checked,
+      (v) => (check.checked = v),
+    )
+    rgba(effect, 'Цвет · ' + name, key + 'Color', getEffect, () => normal()[key + 'Color'])
+  }
+  number(
+    effect,
+    'Толщина · px',
+    'strokeWidth',
+    getEffect,
+    () => defaultEffect(selector.value, theme()).strokeWidth,
+    1,
+    64,
+    12,
+    0.5,
+  )
+  const reset = action('Сбросить оформление', () => {
+    for (const key of Object.keys(a)) delete a[key]
+    Object.assign(a, { sizes: {}, effects: {} })
+    commit()
+  })
+  reset.id = 'reset-appearance'
+  node.append(reset)
+  title('Управление')
+  const modifier = select('resizeModifier', {
+    Shift: 'Shift',
+    Alt: 'Alt',
+    Control: 'Ctrl',
+    Meta: 'Meta',
+  })
+  modifier.onchange = () => {
+    state.resizeModifier = modifier.value
+    commit()
+  }
+  const hint = make('input', { type: 'checkbox', name: 'showResizeHint' })
+  hint.onchange = () => {
+    state.showResizeHint = hint.checked
+    commit()
+  }
+  const help = make('p', {})
+  sync.push(() => {
+    modifier.value = state.resizeModifier
+    hint.checked = state.showResizeHint
+    help.textContent =
+      'При перетаскивании границы удерживайте ' +
+      modifier.value +
+      ', чтобы временно сменить алгоритм сжатия.'
+  })
+  node.append(label('Сменить сжатие', modifier), label('Подсказка у границы', hint), help)
+  const cancel = select('cancelKey', {
+    '': 'Только Escape',
+    F4: 'Escape и F4',
+    F8: 'Escape и F8',
+    Backspace: 'Escape и Backspace',
+  })
+  cancel.onchange = () => {
+    state.cancelKey = cancel.value
+    commit()
+  }
+  sync.push(() => (cancel.value = state.cancelKey ?? ''))
+  node.append(label('Отмена жеста', cancel))
+  const hits = group('Области захвата · px', 'hits')
+  for (const key of ['cornerHit', 'edgeHit']) dimension(hits, key)
+  node.append(
+    make(
+      'p',
+      {},
+      'Уголок внутрь делит док, наружу расширяет. Shift разрешает объединение. Escape отменяет жест. Ctrl+Z и Ctrl+Shift+Z управляют историей демо.',
+    ),
+  )
+  return refresh
 }

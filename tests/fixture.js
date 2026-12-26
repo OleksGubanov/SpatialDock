@@ -76,7 +76,7 @@ function matrix(theme, order, folded, variant = false, display = 'both') {
         align,
         order,
         side,
-        vertical: variant ? key : 'rotated',
+
         display: variant ? ['both', 'text', 'icon'][j] : display,
       })
       const container = document.createElement('div')
@@ -85,6 +85,7 @@ function matrix(theme, order, folded, variant = false, display = 'both') {
       const c = new DockCore(data)
       const renderer = new DockRenderer(container, c, {
         theme,
+        appearance: { vertical: variant ? key : 'rotated' },
         contents,
         showCollapse: true,
         icons: { grip: icon },

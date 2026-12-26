@@ -46,8 +46,8 @@ try {
   const times = samples.map((s) => s.ms).sort((a, b) => a - b)
   console.log(
     browser.version(),
-    '120 pointermove events, p50/p95/max ms',
-    ...[59, 113, 119].map((i) => times[i].toFixed(2)),
+    '120 pointermove events, p50/p95/p99/max ms',
+    ...[59, 113, 118, 119].map((i) => times[i].toFixed(2)),
   )
 } finally {
   await browser.close()
