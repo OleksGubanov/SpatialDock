@@ -19,7 +19,7 @@ try {
     console.log('Live page matches gh-pages/index.html byte for byte', actual.length)
   }
   const meta = await page.locator('meta[name=spatialdock-version]').getAttribute('content')
-  assert.equal(meta, '26.4.0')
+  assert.equal(meta, '26.5.0')
   assert.equal(await page.locator('#algorithm').inputValue(), 'proportional')
   await page.getByRole('button', { name: 'Non-slicing' }).click()
   const panels = page.locator('.sd-area:visible')
@@ -99,22 +99,34 @@ try {
   await page.locator('#settings').click()
   assert.equal(await page.locator('aside [name=id]').count(), 0)
   await page.locator('#preferences summary').filter({ hasText: 'Уголки' }).click()
-  await page.locator('#preferences [name=cornerStyle]').selectOption('integrated')
-  await source.locator('.sd-frame').waitFor()
-  await page.waitForFunction(() => document.querySelector('[data-id=D][data-corner-style=integrated]'))
-  assert.equal(await source.getAttribute('data-corner-style'), 'integrated')
+  for (const style of ['integrated', 'double-stroke']) {
+    await page.locator('#preferences [name=cornerStyle]').selectOption(style)
+    await source.and(page.locator('[data-corner-style=' + style + ']')).waitFor()
+  }
   await page.locator('#dismiss').click()
+  await page.locator('[data-name=Columns]').click()
+  const columns = await widths()
+  assert.equal(columns.length, 2)
+  const toggle = async () => {
+    await panels.first().locator('[data-action=menu]').click()
+    await page.locator('.sd-popup [data-action=collapse]').click()
+  }
+  await toggle()
+  const full = columns[0] + columns[1]
+  assert.deepEqual(await widths(), [full, full])
   await page.reload()
-  await source.waitFor()
-  await source.locator('.sd-frame').waitFor()
-  await page.waitForFunction(() => document.querySelector('[data-id=D][data-corner-style=integrated]'))
-  assert.equal(await source.getAttribute('data-corner-style'), 'integrated')
+  await panels.first().waitFor()
+  assert.equal(await panels.first().getAttribute('data-corner-style'), 'double-stroke')
+  assert.equal(await panels.first().getAttribute('data-collapsed'), 'true')
+  assert.deepEqual(await widths(), [full, full])
+  await toggle()
+  assert.deepEqual(await widths(), columns)
   assert.deepEqual(errors, [])
   console.log(
     response.status(),
     page.url(),
     await page.title(),
-    'Non-slicing → 6 → 5, picker, Proportional / Sequential and live rollback',
+    'Non-slicing → 6 → 5, picker, Proportional / Sequential, live rollback, Double Stroke and collapse across reload',
   )
 } finally {
   await browser.close()
