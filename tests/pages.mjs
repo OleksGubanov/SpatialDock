@@ -2,7 +2,9 @@ import { chromium } from 'playwright'
 import { mkdir, readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 
-const browser = await chromium.launch()
+const browser = await chromium.launch(
+  process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM, args: ['--disable-gpu'] } : {},
+)
 try {
   const page = await browser.newPage()
   const errors = []
@@ -16,20 +18,67 @@ try {
     assert.ok(actual.equals(published), 'The live HTML differs from gh-pages/index.html')
     console.log('Live page matches gh-pages/index.html byte for byte', actual.length)
   }
+  const meta = await page.locator('meta[name=spatialdock-version]').getAttribute('content')
+  assert.equal(meta, '26.2.0')
+  assert.equal(await page.locator('#algorithm').inputValue(), 'proportional')
   await page.getByRole('button', { name: 'Non-slicing' }).click()
   const panels = page.locator('.sd-area:visible')
   assert.equal(await panels.count(), 5)
+  assert.equal(await panels.first().locator('[data-action=collapse]').count(), 0)
   await panels.first().locator('[data-action=menu]').click()
   const items = page.getByRole('menuitem')
-  assert.equal(await items.count(), 8)
+  assert.equal(await items.count(), 9)
+  assert.equal(await page.locator('.sd-popup .sd-style').count(), 1)
   await mkdir('artifacts', { recursive: true })
   await page.screenshot({ path: 'artifacts/live.png' })
   await items.filter({ hasText: 'Разделить вертикально' }).click()
   assert.equal(await panels.count(), 6)
   await page.locator('#undo').click()
   assert.equal(await panels.count(), 5)
+  await panels.first().locator('[data-action=selector]').click()
+  assert.equal(await page.locator('.sd-section').count(), 4)
+  await page.locator('[data-content=flags]').click()
+  assert.equal(await panels.first().locator('[data-action=selector]').getAttribute('title'), 'Отметки')
+  await page.locator('[data-name=Chain]').click()
+  const widths = () => panels.evaluateAll((nodes) => nodes.map((n) => n.offsetWidth))
+  const before = await widths()
+  assert.equal(before.length, 4)
+  const edge = panels.first().locator('[data-edge=right]')
+  const point = await edge.boundingBox()
+  const shift = async () => {
+    await edge.hover()
+    await page.mouse.down()
+    await page.mouse.move(point.x + point.width / 2 + 120, point.y + 110, { steps: 8 })
+    const result = await widths()
+    await page.mouse.up()
+    assert.deepEqual(await widths(), result)
+    await page.locator('#undo').click()
+    assert.deepEqual(await widths(), before)
+    return result
+  }
+  const a = await shift()
+  assert.ok(a[3] < before[3])
+  await page.selectOption('#algorithm', 'sequential')
+  const b = await shift()
+  assert.equal(b[3], before[3])
+  assert.equal(a[0], b[0])
+  await page.locator('[data-name="T-junction"]').click()
+  const start = await widths()
+  await panels.first().locator('[data-action=grip]').hover()
+  await page.mouse.down()
+  await page.mouse.move(1270, 252, { steps: 9 })
+  assert.equal(await page.locator('.sd-flight').count(), 1)
+  assert.notDeepEqual(await widths(), start)
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  assert.deepEqual(await widths(), start)
   assert.deepEqual(errors, [])
-  console.log(response.status(), page.url(), await page.title(), 'Non-slicing → 6 → 5')
+  console.log(
+    response.status(),
+    page.url(),
+    await page.title(),
+    'Non-slicing → 6 → 5, picker, Proportional / Sequential and live rollback',
+  )
 } finally {
   await browser.close()
 }

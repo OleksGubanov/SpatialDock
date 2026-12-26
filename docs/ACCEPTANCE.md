@@ -1,3 +1,5 @@
+> **Архив версии 0.1.0.** Для 26.2.0 см. [результаты A01–A13](update/ACCEPTANCE.md).
+
 # Проверка SpatialDock
 
 [Открыть демо](https://oleksgubanov.github.io/SpatialDock/) · [Проверки текущего main](https://github.com/OleksGubanov/SpatialDock/actions/workflows/ci.yml) · [Публикация через GitHub Pages](https://github.com/OleksGubanov/SpatialDock/actions/runs/51866697620)
