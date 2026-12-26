@@ -27,7 +27,7 @@ import { type Appearance } from 'spatialdock/themes'
 import 'spatialdock/themes/base.css'
 const editor:Content={id:'edit',name:'Text',create({doc}){return doc.createElement('textarea')}}
 const layout:Layout=single()
-const appearance:Appearance={sizes:{radius:32}}
+const appearance:Appearance={cornerStyle:'double-stroke',sizes:{radius:32}}
 const options:Options={appearance, contents:[editor],resizeModifier:'Shift',
   openWindow:{async resolve(req,signal){ if(signal.aborted)return null; return {ready:true,requestId:req.requestId,purpose:req.operation,container:document.body}},release(){}},
   onRendererReplaced({renderer}){renderer.setShowResizeHint(true)}}

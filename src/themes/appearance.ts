@@ -26,7 +26,7 @@ export const sizes = {
 export const orientations = ['rotated', 'clockwise', 'counterclockwise', 'horizontal', 'icon'] as const
 export type Dimensions = Partial<Record<keyof typeof sizes, number>>
 export interface Appearance {
-  cornerStyle?: 'external' | 'integrated'
+  cornerStyle?: 'external' | 'integrated' | 'double-stroke'
   vertical?: (typeof orientations)[number]
   cornerColor?: RGBA
   sizes?: Dimensions
@@ -66,7 +66,10 @@ export function color(value: RGBA) {
 // Clear missing overrides so a reset returns to the stylesheet and host variables.
 export function appearanceRules(config: Appearance) {
   const rules = new Map<string, string>()
-  if (config.cornerStyle !== undefined && !['external', 'integrated'].includes(config.cornerStyle))
+  if (
+    config.cornerStyle !== undefined &&
+    !['external', 'integrated', 'double-stroke'].includes(config.cornerStyle)
+  )
     throw Error('Неизвестный вид уголка')
   if (config.vertical !== undefined && !orientations.includes(config.vertical))
     throw Error('Неизвестное направление текста')

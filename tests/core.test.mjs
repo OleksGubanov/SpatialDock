@@ -211,20 +211,88 @@ test('SD-01–07 seeded sequences always preserve coverage or reject atomically'
     }
   }
 })
-test('Single and Columns keep the new empty dock on restoring a top strip', () => {
-  for (const presetName of ['Single', 'Columns']) {
-    const c = engine(presetName),
-      count = c.layout.areas.length
-    const s = ok(c, { type: 'collapse', id: 'A' })
-    assert.equal(s.areas.length, count + 1)
-    assert.equal(s.areas.at(-1).content, null)
-    assert.equal(area(s, 'A').rect.bottom, 36)
-    const r = ok(c, { type: 'restore', id: 'A' })
-    assert.equal(r.areas.length, count + 1)
-    assert.equal(area(r, 'A').rect.bottom, 420)
-    assert.equal(r.areas.at(-1).rect.top, 420)
+test('Only the last expanded dock creates an independent empty dock', () => {
+  const c = engine()
+  const s = ok(c, { type: 'collapse', id: 'A' })
+  assert.equal(s.areas.length, 2)
+  assert.equal(area(s, 'D1').content, null)
+  assert.equal(area(s, 'A').rect.bottom, 36)
+  ok(c, { type: 'replaceContentReference', id: 'D1', content: 'notes' })
+  const r = ok(c, { type: 'restore', id: 'A' })
+  assert.equal(r.areas.length, 2)
+  assert.equal(area(r, 'A').rect.bottom, 420)
+  assert.equal(area(r, 'D1').rect.top, 420)
+  assert.equal(area(r, 'D1').content, 'notes')
+})
+
+test('Columns reflow sideways, retain editors and restore the split after JSON round trip', () => {
+  for (const id of ['A', 'B']) {
+    const c = engine('Columns')
+    ok(c, { type: 'replaceContentReference', id, content: 'edit' })
+    ok(c, { type: 'pin', id, content: 'notes', pinned: true })
+    ok(c, { type: 'nest', id, layout: preset('Grid') })
+    const before = c.layout
+    const cmd = { type: 'collapse', id }
+    const preview = c.preview(cmd)
+    assert.deepEqual(c.layout, before)
+    const folded = ok(c, cmd)
+    assert.deepEqual(preview.layout, folded)
+    assert.equal(folded.areas.length, 2)
+    assert.deepEqual(area(folded, id).rect, { left: 0, top: 0, right: 1200, bottom: 36 })
+    const other = id === 'A' ? 'B' : 'A'
+    assert.deepEqual(area(folded, other).rect, { left: 0, top: 36, right: 1200, bottom: 840 })
+    assert.deepEqual(ok(c, { type: 'undo' }), before)
+    assert.deepEqual(ok(c, { type: 'redo' }), folded)
+    const copy = new DockCore(JSON.parse(c.serialize()))
+    ok(copy, { type: 'replaceContentReference', id: other, content: 'new' })
+    area(before, other).content = 'new'
+    assert.deepEqual(ok(copy, { type: 'restore', id }), before)
   }
 })
+
+test('Every demo layout keeps full coverage and exactly one expanded dock at the last collapse', () => {
+  for (const name of names) {
+    const ids = preset(name).areas.map((a) => a.id)
+    for (const order of [ids, [...ids].reverse()]) {
+      const c = engine(name)
+      for (const [i, id] of order.entries()) {
+        const s = ok(c, { type: 'collapse', id })
+        assert.equal(s.areas.length, Math.max(ids.length, i + 2), name + ' ' + id)
+        assert.equal(s.areas.filter((a) => a.collapsed).length, i + 1)
+      }
+      for (const id of order) {
+        const s = ok(c, { type: 'restore', id })
+        assert.equal(s.areas.length, ids.length + 1)
+        assert.ok(!area(s, id).collapsed)
+      }
+    }
+  }
+})
+
+test('Restoring through intervening strips leaves usable editor space', () => {
+  for (const name of ['Columns', 'Grid', 'Cascade']) {
+    const c = engine(name)
+    const ids = c.layout.areas.map((a) => a.id)
+    for (const type of ['collapse', 'restore']) {
+      for (const id of ids) ok(c, { type, id })
+    }
+    for (const a of c.layout.areas)
+      assert.ok(span(a.rect, axisOf(a.control.side)) >= defaults.across, name + ' ' + a.id)
+  }
+})
+
+test('Each single collapse in a multi-area preset restores its geometry exactly', () => {
+  for (const name of names.filter((n) => n !== 'Single')) {
+    const c = engine(name)
+    const before = c.layout
+    for (const { id } of before.areas) {
+      const s = ok(c, { type: 'collapse', id })
+      assert.equal(s.areas.length, before.areas.length)
+      assert.deepEqual(ok(c, { type: 'restore', id }), before, name + ' ' + id)
+    }
+  }
+})
+
 test('SD-03 partial joining from the long side and across offset cuts', () => {
   const c = engine('T-junction')
   let s = ok(c, { type: 'partialJoin', id: 'A', target: 'B' })

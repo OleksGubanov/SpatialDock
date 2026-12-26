@@ -62,7 +62,7 @@ try {
       )
         throw Error('placeholder')
       for (const theme of ['light', 'dark'])
-        for (const cornerStyle of ['external', 'integrated']) {
+        for (const cornerStyle of ['external', 'integrated', 'double-stroke']) {
           renderer.setTheme(theme)
           for (const [radius, border, cornerGap, cornerRadius] of [
             [0, 0, 0, 0],

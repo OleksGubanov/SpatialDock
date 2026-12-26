@@ -15,7 +15,12 @@ export interface Area {
   control: Control
   content: string | null
   pins: string[]
-  collapsed?: { side: Side; ratio: number; edge?: Side }
+  collapsed?: {
+    side: Side
+    ratio: number
+    edge?: Side
+    reflow?: { id: string; before: Rect; after: Rect }[]
+  }
   child?: Layout
 }
 export interface Layout {
@@ -140,6 +145,16 @@ export function validate(s: Layout, m?: Metrics, seen = new Set<Layout>(), depth
           (a.collapsed.edge === undefined ||
             (sides.includes(a.collapsed.edge) &&
               axisOf(a.collapsed.edge) === axisOf(a.collapsed.side))) &&
+          (a.collapsed.reflow === undefined ||
+            (Array.isArray(a.collapsed.reflow) &&
+              a.collapsed.reflow.every(
+                (entry) =>
+                  validId(entry?.id) &&
+                  sides.every(
+                    (k) =>
+                      Number.isSafeInteger(entry.before?.[k]) && Number.isSafeInteger(entry.after?.[k]),
+                  ),
+              ))) &&
           Number.isFinite(a.collapsed.ratio) &&
           a.collapsed.ratio > 0 &&
           a.collapsed.ratio <= 1,

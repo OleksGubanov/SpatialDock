@@ -61,10 +61,17 @@ try {
   await panels().first().waitFor()
   assert.equal(await panels().count(), 1)
   await shot('single-dark')
-  assert.equal(await p.locator('meta[name=spatialdock-version]').getAttribute('content'), '26.4.0')
+  assert.equal(await p.locator('meta[name=spatialdock-version]').getAttribute('content'), '26.5.0')
   assert.equal(await action(panel('A'), 'collapse').count(), 0)
   await p.locator('#settings').click()
   await p.locator('[name=showCollapse]').check()
+  await p.locator('#preferences summary').filter({ hasText: 'Уголки' }).click()
+  for (const style of ['integrated', 'double-stroke', 'external']) {
+    await p.locator('#preferences [name=cornerStyle]').selectOption(style)
+    await panel('A').and(p.locator('[data-corner-style=' + style + ']')).waitFor()
+    assert.equal(await p.locator('[name=corner]').isVisible(), style !== 'external')
+  }
+  await p.locator('#preferences summary').filter({ hasText: 'Уголки' }).click()
   await p.locator('#dismiss').click()
   for (const side of ['tl', 'br', 'tr', 'bl']) {
     for (const axis of ['x', 'y']) {
@@ -402,7 +409,23 @@ try {
   await cmd(p.locator('.sd-nest .sd-area'), 'vertical')
   assert.equal((await state()).child.areas.length, 2)
   assert.equal(await p.locator('body > div > .sd-root > .sd-plane > .sd-area').count(), 1)
-  console.log('SD-07,08 separate windows, blocked popup, external DOM and nested split')
+  const nested = p.locator('.sd-nest .sd-area[data-id=A]')
+  const parentRect = await rect(first)
+  const child = (await state()).child
+  await cmd(nested, 'collapse')
+  const folded = (await state()).child
+  assert.equal(folded.areas.length, 2)
+  assert.equal(folded.areas[1].rect.left, 0)
+  assert.equal(folded.areas[1].rect.right, folded.width)
+  assert.deepEqual(await rect(first), parentRect)
+  await cmd(nested, 'collapse')
+  assert.deepEqual((await state()).child, child)
+  await cmd(nested, 'collapse')
+  await cmd(p.locator('.sd-nest .sd-area[data-collapsed=false]'), 'collapse')
+  assert.equal((await state()).child.areas.length, 3)
+  assert.equal(await p.evaluate(() => core.layout.areas.length), 1)
+  assert.deepEqual(await rect(first), parentRect)
+  console.log('SD-07,08 separate windows, blocked popup, external DOM and nested split/collapse')
   await p.setViewportSize({ width: 1320, height: 1920 })
   let count = 0
   for (const theme of ['dark', 'light'])

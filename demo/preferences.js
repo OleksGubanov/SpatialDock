@@ -20,7 +20,7 @@ const actions = {
   join: 'Объединение',
   invalid: 'Ошибка вставки',
 }
-const styles = { external: 'Внешний', integrated: 'Встроенный 45°' }
+const styles = { external: 'Внешний', integrated: 'Встроенный 45°', 'double-stroke': 'Double Stroke' }
 function make(tag, attrs = {}, text = '') {
   const node = Object.assign(document.createElement(tag), attrs)
   node.textContent = text
@@ -242,7 +242,7 @@ export function preferences(node, state, theme, apply, setTheme) {
   sync.push(() => {
     for (const key of ['corner', 'cornerGap', 'cornerRadius']) {
       node.querySelector('[name=' + key + ']').closest('.pref').hidden =
-        (key === 'corner') !== (a.cornerStyle === 'integrated')
+        (key === 'corner') !== ((a.cornerStyle ?? 'external') !== 'external')
     }
   })
   const effects = group('Подсветка жестов', 'effects')

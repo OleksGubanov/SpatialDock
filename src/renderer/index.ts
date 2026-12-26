@@ -1103,7 +1103,8 @@ export class DockRenderer {
     const room = Math.max(0, Math.floor((major - 2 * m.shoulder - 5 * m.hit - 4 * m.space - 12) / 2))
     const radius = focus ? 0 : Math.max(0, Math.min(m.frameRadius, w / 2, h / 2, room))
     const limit = Math.max(0, Math.min(room, w / 2, h / 2))
-    const diagonal = style === 'integrated' && !mode ? Math.min(radius + m.cornerSize, limit) : 0
+    const integrated = style !== 'external' && !mode
+    const diagonal = integrated ? Math.min(radius + m.cornerSize, limit) : 0
     const inset = focus
       ? 0
       : Math.max(0, Math.min(m.border, Math.floor((minor - m.depth) / 2), Math.floor(major / 4)))
@@ -1149,7 +1150,7 @@ export class DockRenderer {
       panelDepth = depth
       host.style[side] = px(depth + inset)
     }
-    if (style === 'integrated' && !mode) {
+    if (integrated) {
       const cut = (side1: string, side2: string) => {
         const depth = side1 === a.control.side || side2 === a.control.side ? panelDepth : 0
         return px(Math.max(0, diagonal - 2 * inset - depth))

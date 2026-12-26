@@ -62,7 +62,13 @@ export function tracks(s: Layout, axis: Axis, continuous: boolean) {
 
 // Difference constraints on parallel cuts. Backward arcs keep collapsed strips rigid.
 // Once a cut is fixed, propagate bounds before fitting the next preferred coordinate.
-function project(s: Layout, axis: Axis, requested: number, m: Metrics) {
+function project(
+  s: Layout,
+  axis: Axis,
+  requested: number,
+  m: Metrics,
+  reopen?: { id: string; depth: number },
+) {
   const lo = start(axis),
     hi = end(axis)
   const { cuts, from, to } = tracks(s, axis, false)
@@ -71,7 +77,13 @@ function project(s: Layout, axis: Axis, requested: number, m: Metrics) {
   for (const a of s.areas) {
     const i = from.get(a)!,
       j = to.get(a)!
-    arcs.push([i, j, minimum(a, axis, m)])
+    const preferred =
+      !reopen || a.collapsed
+        ? 0
+        : reopen.id === a.id
+          ? reopen.depth
+          : Math.min(m.across, span(a.rect, axis))
+    arcs.push([i, j, Math.max(minimum(a, axis, m), preferred)])
     if (s.areas.length > 1 && a.collapsed && axisOf(a.collapsed.side) === axis)
       arcs.push([j, i, -thickness(a, m)])
   }
@@ -178,29 +190,99 @@ function resizeStrip(s: Layout, a: Area, side: Side, value: number, m: Metrics) 
     else max = Math.min(max, b.rect[hi] - length)
   }
   ensure(min <= max, 'Недостаточно места для изменения размера')
+  // A later split can invalidate the requested restore size. Reproject
+  // instead of squeezing the next editor to a single pixel of content.
+  if (!a.collapsed) ensure(value >= min && value <= max, 'Исходный размер дока уже недоступен')
   const pos = clamp(Math.round(value), min, max)
   for (const [b, edge] of members) b.rect[edge] = pos
 }
+const sameRect = (a: Area['rect'], b: Area['rect']) => sides.every((k) => a[k] === b[k])
+
+// A chain of rigid strips may span the entire plane, or share a cut
+// that can no longer move. Lift them from the geometry only, let the
+// usual removal algorithm fill the holes, then fit them at their edges.
+function restack(s: Layout, m: Metrics) {
+  const trial = structuredClone(s)
+  const order = [...trial.areas]
+  const strips = order.filter((b) => b.collapsed)
+  const pending = new Set(strips)
+  // While filling holes, other strips may temporarily grow too.
+  for (const b of strips) delete b.collapsed
+  while (pending.size) {
+    const count = pending.size
+    for (const b of pending) {
+      try {
+        remove(trial, b, { along: 1, across: 1, strip: 0, snap: 0 })
+        pending.delete(b)
+      } catch {
+        // Removing the next strip can expose a rectangular receiver.
+      }
+    }
+    ensure(pending.size < count, 'Соседи не могут заполнить место полосы')
+  }
+  for (const b of strips.reverse()) {
+    b.collapsed = s.areas[order.indexOf(b)].collapsed
+    const side = sideOf(b)
+    const axis = axisOf(side)
+    const depth = thickness(b, m)
+    if (side === start(axis))
+      for (const other of trial.areas) {
+        other.rect[side] += depth
+        other.rect[opposite[side]] += depth
+      }
+    const at = side === start(axis) ? 0 : size(trial, axis)
+    trial[axis === 'x' ? 'width' : 'height'] += depth
+    b.rect = {
+      left: 0,
+      top: 0,
+      right: trial.width,
+      bottom: trial.height,
+      [start(axis)]: at,
+      [end(axis)]: at + depth,
+    }
+    trial.areas.push(b)
+  }
+  trial.areas = order
+  return fit(trial, s.width, s.height, m)
+}
+
+function reflowStrips(s: Layout, m: Metrics) {
+  try {
+    return fit(s, s.width, s.height, m)
+  } catch {
+    return restack(s, m)
+  }
+}
+
 export function collapse(s: Layout, a: Area, m: Metrics) {
   ensure(!a.collapsed, 'Док уже свёрнут')
   const side = a.control.side
   const axis = axisOf(side),
     edge = opposite[side],
     width = thickness(a, m)
-  const members = boundary(s, a, edge, false)
-  const canGrow =
-    members.size > 1 &&
-    [...members].every(
-      ([b, k]) => b === a || (k !== edge && (!b.collapsed || axisOf(b.collapsed.side) !== axis)),
-    )
   const ratio = span(a.rect, axis) / size(s, axis)
-  if (canGrow && span(a.rect, axis) >= width) {
+  if (s.areas.some((b) => b !== a && !b.collapsed)) {
+    for (const moving of [edge, side]) {
+      const members = boundary(s, a, moving, false)
+      if (members.size < 2 || [...members].some(([b, k]) => b !== a && (k === moving || b.collapsed)))
+        continue
+      a.collapsed = moving === edge ? { side, ratio } : { side, ratio, edge: moving }
+      resizeStrip(s, a, moving, a.rect[opposite[moving]] + (moving === end(axis) ? width : -width), m)
+      return
+    }
     a.collapsed = { side, ratio }
-    resizeStrip(s, a, edge, a.rect[side] + (edge === end(axis) ? width : -width), m)
+    const next = reflowStrips(s, m)
+    // Remember only changed rectangles. Never roll back application data
+    // or overwrite a later edit to a participating boundary on restore.
+    const reflow = s.areas.flatMap(({ id, rect: before }, i) => {
+      const after = next.areas[i].rect
+      return sameRect(before, after) ? [] : [{ id, before, after: { ...after } }]
+    })
+    next.areas[s.areas.indexOf(a)].collapsed!.reflow = reflow
+    Object.assign(s, next)
     return
   }
-  // With no recipient, put a real, independent empty dock in the released space.
-  // Keep it on restore; the old footprint will be shared by the pair.
+  // Only the last expanded dock needs a new, independent editor slot.
   let index = 1
   while (s.areas.some((b) => b.id === 'D' + index)) index++
   const b = empty('D' + index, { ...a.rect }, { side })
@@ -209,21 +291,57 @@ export function collapse(s: Layout, a: Area, m: Metrics) {
   a.rect[edge] = a.rect[side] + (edge === end(axis) ? width : -width)
   b.rect[side] = a.rect[edge]
   s.areas.push(b)
-  if (span(b.rect, axis) < minimum(b, axis, m)) Object.assign(s, fit(s, s.width, s.height, m))
+  Object.assign(s, reflowStrips(s, m))
 }
 export function restore(s: Layout, a: Area, m: Metrics) {
   ensure(a.collapsed, 'Док уже развёрнут')
-  const { side, ratio, edge = opposite[side] } = a.collapsed
+  const { side, ratio, reflow, edge = opposite[side] } = a.collapsed
   const axis = axisOf(side),
     fixed = opposite[edge]
   delete a.collapsed
   if (s.areas.length === 1) return
+  if (reflow) {
+    const changes = new Map(reflow.map((entry) => [entry.id, entry]))
+    const trial = structuredClone(s)
+    for (const b of trial.areas) {
+      const change = changes.get(b.id)
+      if (!change || !sameRect(b.rect, change.after)) continue
+      b.rect = change.before
+      changes.delete(b.id)
+    }
+    if (!changes.size) {
+      try {
+        validate(trial, m)
+        Object.assign(s, trial)
+        return
+      } catch {
+        // Different metrics or neighbours can invalidate the old split.
+      }
+    }
+  }
+  const desired = Math.round(ratio * size(s, axis))
+  const share = Math.max(m.across, Math.floor(size(s, axis) / s.areas.length))
   try {
-    resizeStrip(s, a, edge, a.rect[fixed] + (edge === end(axis) ? 1 : -1) * ratio * size(s, axis), m)
+    // A reflowed column may have occupied the entire height before collapse.
+    const depth = reflow ? Math.min(desired, share) : desired
+    resizeStrip(s, a, edge, a.rect[fixed] + (edge === end(axis) ? depth : -depth), m)
   } catch {
-    // A second strip or a very small viewport can prevent a local edge move.
-    // Refit with the restored minimum, keeping any remaining strips rigid.
-    Object.assign(s, fit(s, s.width, s.height, m))
+    // A rigid neighbour can block the local move. Ask the same projection
+    // for usable editor space instead of opening a one-pixel content slot.
+    const next = reflowStrips(s, m)
+    const trial = structuredClone(next)
+    const extent = size(next, axis)
+    try {
+      const depth = Math.min(desired, share)
+      if (project(trial, axis, extent, m, { id: a.id, depth }) === extent) {
+        validate(trial, m)
+        Object.assign(s, trial)
+        return
+      }
+    } catch {
+      // Keep the validated minimum when there is no room for the preference.
+    }
+    Object.assign(s, next)
   }
 }
 export function cut(a: Area, b: Area, side: Side, position: number, m: Metrics, lock = false) {

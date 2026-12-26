@@ -20,7 +20,7 @@ test('C01 outer tangent and circular limit', () => {
     }
 })
 test('S01 window RGBA, bounds, sparse reset and v2 vocabulary', () => {
-  for (const name of ['integrated', 'external']) {
+  for (const name of ['integrated', 'external', 'double-stroke']) {
     const rules = appearanceRules({
       cornerStyle: name,
       cornerColor: [255, 74, 9, 0.6],

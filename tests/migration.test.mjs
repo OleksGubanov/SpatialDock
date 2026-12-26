@@ -4,10 +4,10 @@ import fs from 'node:fs'
 import { DockCore, single, area, validate } from '../dist/core/index.js'
 
 const read = (name) => JSON.parse(fs.readFileSync(name, 'utf8'))
-test('D201 26.4.0 metadata, private package, layout v2', () => {
-  assert.equal(read('package.json').version, '26.4.0')
+test('D201 26.5.0 metadata, private package, layout v2', () => {
+  assert.equal(read('package.json').version, '26.5.0')
   assert.equal(read('package.json').private, true)
-  assert.equal(read('package-lock.json').packages[''].version, '26.4.0')
+  assert.equal(read('package-lock.json').packages[''].version, '26.5.0')
   assert.equal(single().version, 2)
 })
 // Generated with the actual baseline core and presets at 5ad1c1e, not with
@@ -66,7 +66,10 @@ test('v1 legacy sizes never affect a v2 strip or nested area', () => {
   }
   core.viewport(1200, 840, { strip: 52 })
   for (const id of ['A', 'B']) assert.ok(core.execute({ type: 'collapse', id }).ok)
-  for (const id of ['A', 'B']) assert.equal(area(core.layout, id).rect.bottom, 52)
+  for (const id of ['A', 'B']) {
+    const { top, bottom } = area(core.layout, id).rect
+    assert.equal(bottom - top, 52)
+  }
 })
 test('controller group keeps geometry and forms one undo step', () => {
   const core = new DockCore(single())
