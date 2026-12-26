@@ -21,6 +21,8 @@ export const sizes = {
 } as const
 export type Dimensions = Partial<Record<keyof typeof sizes, number>>
 export interface Appearance {
+  cornerStyle?: 'folded' | 'filled'
+  cornerColor?: RGBA
   sizes?: Dimensions
   effects?: Partial<Record<Operation, Partial<Effect>>>
 }
@@ -45,13 +47,16 @@ function limit(n: number, lo: number, hi: number) {
   if (!Number.isFinite(n)) throw new Error('Размеры и цвета должны быть конечными числами')
   return Math.max(lo, Math.min(hi, n))
 }
-function color(value: RGBA) {
+export function color(value: RGBA) {
   if (!Array.isArray(value) || value.length !== 4) throw new Error('Нужны четыре канала RGBA')
   return 'rgba(' + value.map((n, i) => limit(n, 0, i === 3 ? 1 : 255)).join(',') + ')'
 }
 // Clear missing overrides so a reset returns to the stylesheet and host variables.
 export function appearanceRules(config: Appearance) {
   const rules = new Map<string, string>()
+  if (config.cornerStyle !== undefined && !['folded', 'filled'].includes(config.cornerStyle))
+    throw Error('Неизвестный вид уголка')
+  rules.set('--sd-corner-background', config.cornerColor ? color(config.cornerColor) : '')
   for (const key of Object.keys(sizes) as (keyof typeof sizes)[]) {
     const [token, , min, max] = sizes[key],
       value = config.sizes?.[key]

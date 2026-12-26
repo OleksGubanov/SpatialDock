@@ -12,8 +12,12 @@ export const localSizes = [
   'notchRadius',
   'strip',
 ] as const
-export type LocalStyle = Partial<Record<(typeof localSizes)[number], number>>
-const localBounds: Record<keyof LocalStyle, [number, number]> = {
+type LocalSize = (typeof localSizes)[number]
+export type LocalStyle = Partial<Record<LocalSize, number>> & {
+  cornerStyle?: 'folded' | 'filled'
+  cornerColor?: readonly [number, number, number, number]
+}
+const localBounds: Record<LocalSize, [number, number]> = {
   radius: [0, 18],
   border: [0, 5],
   corner: [4, 18],
@@ -169,13 +173,25 @@ export function validate(s: Layout, m?: Metrics, seen = new Set<Layout>(), depth
           (c.style &&
             typeof c.style === 'object' &&
             !Array.isArray(c.style) &&
-            Object.entries(c.style).every(
-              ([key, value]) =>
-                localSizes.includes(key as (typeof localSizes)[number]) &&
+            Object.entries(c.style).every(([key, value]) => {
+              if (key === 'cornerStyle') return value === 'folded' || value === 'filled'
+              if (key === 'cornerColor')
+                return (
+                  Array.isArray(value) &&
+                  value.length === 4 &&
+                  [0, 1, 2, 3].every(
+                    (i) => Number.isFinite(value[i]) && value[i] >= 0 && value[i] <= (i === 3 ? 1 : 255),
+                  )
+                )
+              const name = key as LocalSize
+              return (
+                localSizes.includes(name) &&
+                typeof value === 'number' &&
                 Number.isSafeInteger(value) &&
-                value >= localBounds[key as keyof LocalStyle][0] &&
-                value <= localBounds[key as keyof LocalStyle][1],
-            ))),
+                value >= localBounds[name][0] &&
+                value <= localBounds[name][1]
+              )
+            }))),
       'Повреждены настройки дока',
     )
     ensure(

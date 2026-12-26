@@ -21,6 +21,10 @@ export class FlyingControl {
     copy.inert = true
     copy.setAttribute('aria-hidden', 'true')
     copy.classList.add('sd-flight')
+    // Detached until drop. Close only our silhouette, never a host icon.
+    const path = copy.querySelector(':scope > .sd-path > path')!
+    path.setAttribute('d', path.getAttribute('d') + ' Z')
+    plane.dataset.carry = ''
     for (const node of copy.querySelectorAll('[id]')) node.removeAttribute('id')
     const css = plane.ownerDocument.defaultView!.getComputedStyle(original)
     for (const token of [
@@ -54,6 +58,7 @@ export class FlyingControl {
     this.copy.style.top = px(r.top + ((y - this.dy) * r.height) / this.plane.offsetHeight)
   }
   remove() {
+    delete this.plane.dataset.carry
     this.copy.remove()
   }
 }

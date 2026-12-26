@@ -1,4 +1,12 @@
 import {
+  constrain,
+  type PointerOptions,
+  type PointerAdapter,
+  type PointerConstraint,
+} from './pointer.js'
+export type { PointerOptions, PointerAdapter, PointerConstraint }
+import { activityFor } from './activity.js'
+import {
   area,
   DockCore,
   empty,
@@ -31,6 +39,7 @@ import { Gestures, makeId } from './gestures.js'
 import { Popup } from './popup.js'
 import {
   appearanceRules,
+  color,
   sizes,
   type Appearance,
   type IconFactory,
@@ -43,13 +52,14 @@ export interface Options {
   showCollapse?: boolean
   appearance?: Appearance
   cancelKey?: string
+  pointerAdapter?: PointerAdapter
   theme?: 'light' | 'dark'
   contents?: Content[]
   palette?: Palette
   icons?: Partial<Record<IconName, IconFactory>>
   beforeRemove?: Guard
   onError?: (reason: string) => void
-  onActive?: (id: string) => void
+  onActive?: (id: string | null) => void
   onMode?: (mode: Mode | null) => void
   onWindow?: (win: Window, renderer: DockRenderer) => void
   onSplit?: (source: Area) => string | null
@@ -101,7 +111,9 @@ export class DockRenderer {
   private exit?: HTMLButtonElement
   private toast?: HTMLElement
   private timer?: number
-  private selected: string
+  private active: string | null = null
+  private readonly activity: ReturnType<typeof activityFor>
+  private readonly unwatch: () => void
   private modeKey = ''
   private destroyed = false
   private transferring?: string
@@ -124,7 +136,7 @@ export class DockRenderer {
     }
     if (transfer) this.cache.set(transfer.id, transfer.slots)
     if (options.algorithm) core.setAlgorithm(options.algorithm)
-    this.selected = core.layout.areas[0].id
+    this.activity = activityFor(doc)
     this.events = new win.AbortController()
     const signal = this.events.signal
     this.root = el(doc, 'div', 'sd-root')
@@ -136,23 +148,13 @@ export class DockRenderer {
     this.gestures = new Gestures(
       this.plane,
       core,
-      (cmd) => this.run(cmd),
+      (cmd) => this.run(cmd).ok,
       signal,
       (s, id) => this.reflow(s, id),
       () => this.options.cancelKey ?? 'Escape',
     )
     this.root.addEventListener('click', (e) => this.click(e), { signal })
-    for (const event of ['focusin', 'pointerdown'] as const)
-      this.root.addEventListener(
-        event,
-        (e) => {
-          const target = e.target as Element
-          if (target.closest('.sd-root') !== this.root) return
-          const id = target.closest<HTMLElement>('.sd-area')?.dataset.id
-          if (id) this.select(id)
-        },
-        { signal },
-      )
+    this.unwatch = this.activity.watch(this.root, (id) => this.activate(id))
     doc.addEventListener(
       'keydown',
       (e) => {
@@ -176,14 +178,36 @@ export class DockRenderer {
     this.render()
   }
   get activeId() {
-    return this.selected
+    return this.active
   }
   get theme() {
     return this.c.theme
   }
-  select(id: string) {
-    if (id === this.selected || !this.views.has(id)) return
-    this.selected = id
+  private readonly constraints = new Set<ReturnType<typeof constrain>>()
+  constrainPointer(options: PointerOptions = {}): PointerConstraint {
+    const id = options.id ?? this.active
+    const view = id && this.views.get(id)
+    if (!view) throw Error('Нет доступного дока')
+    const op = constrain(view.wrapper, id, options, this.options.pointerAdapter, () =>
+      this.constraints.delete(op),
+    )
+    this.constraints.add(op)
+    return op.api
+  }
+  lockActive(signal?: AbortSignal) {
+    if (!this.active) throw Error('Нет активного дока')
+    if (signal?.aborted) throw Error('Операция завершена')
+    const unlock = this.activity.lock(this.root, this.active)
+    const release = () => {
+      signal?.removeEventListener('abort', release)
+      unlock()
+    }
+    signal?.addEventListener('abort', release, { once: true })
+    return release
+  }
+  private activate(id: string | null) {
+    if (id === this.active) return
+    this.active = id
     for (const [key, v] of this.views) v.wrapper.dataset.active = String(key === id)
     this.emit('active', { id })
     this.options.onActive?.(id)
@@ -276,7 +300,6 @@ export class DockRenderer {
     if (!b || b.closest('.sd-root') !== this.root || b.disabled) return
     const id = b.closest<HTMLElement>('.sd-area')?.dataset.id
     if (!id) return
-    this.select(id)
     const a = area(this.core.layout, id)
     const key = b.dataset.action!
     if (['menu', 'pins', 'selector'].includes(key)) {
@@ -292,9 +315,11 @@ export class DockRenderer {
         (k, v) => this.act(a, k, v),
         () => {
           this.popup = undefined
+          this.activity.popup(this.root)
         },
         (patch) => this.run({ type: 'control', id: a.id, patch }),
       )
+      this.activity.popup(this.root, id)
     } else this.act(a, key, b.dataset.content)
   }
   private act(a: Area, key: string, value?: string) {
@@ -421,6 +446,8 @@ export class DockRenderer {
     if (v.active) this.emit('unmount', { id, ...v.active })
     this.emit('detach', { id, host: v.host })
     if (this.transferring !== id) this.cache.set(id, v.slots)
+    for (const op of this.constraints) if (op.id === id) op.release()
+    this.activity.forget(this.root, id)
     v.wrapper.remove()
     this.views.delete(id)
   }
@@ -476,17 +503,20 @@ export class DockRenderer {
   }
   private reflow(s: Layout, moving?: string) {
     for (const [id, v] of this.views) {
-      if (id === moving)
-        v.wrapper.dataset.flight = s.areas.some((a) => a.id === id) ? 'inserted' : 'away'
+      if (!s.areas.some((a) => a.id === id)) v.wrapper.dataset.flight = 'away'
+      else if (id === moving) v.wrapper.dataset.flight = 'inserted'
       else delete v.wrapper.dataset.flight
     }
     const m = measure(this.root)
     for (const a of s.areas) if (this.views.has(a.id)) this.draw(a, s, null, m, true)
+    for (const op of this.constraints) op.refresh()
   }
   private draw(a: Area, s: Layout, mode: Mode | null, m: Sizing, preview = false) {
     const v = this.views.get(a.id) ?? this.create(a)
     const { wrapper, frame, host } = v
     if (a.control.style || wrapper.dataset.custom) {
+      const rgba = a.control.style?.cornerColor
+      wrapper.style.setProperty('--sd-corner-background', rgba ? color(rgba) : '')
       for (const key of localSizes) {
         const value = a.control.style?.[key]
         wrapper.style.setProperty('--sd-' + sizes[key][0], value === undefined ? '' : px(value))
@@ -505,7 +535,7 @@ export class DockRenderer {
     const folded = !!a.collapsed && !mode
     wrapper.hidden = !!mode && mode.id !== a.id
     if (wrapper.hidden) return
-    wrapper.dataset.active = String(a.id === this.selected)
+    wrapper.dataset.active = String(a.id === this.active)
     wrapper.dataset.collapsed = String(folded)
     wrapper.dataset.focus = String(focus)
     const r = a.rect
@@ -517,13 +547,13 @@ export class DockRenderer {
         : span(r, 'y')
     box(wrapper, mode ? 0 : r.left, mode ? 0 : r.top, width, height)
     for (const node of wrapper.querySelectorAll(
-      ':scope > .sd-corner,:scope > .sd-edge,:scope > .sd-frame > .sd-notch',
+      ':scope > .sd-corner,:scope > .sd-edge,:scope > .sd-frame > .sd-notch,:scope > .sd-frame > .sd-fill',
     ))
       node.remove()
     host.hidden = folded
     const inset = focus ? 0 : m.border
     Object.assign(host.style, { inset: px(inset) })
-    if (!focus) {
+    if (!focus && !wrapper.dataset.flight) {
       const {
         host: control,
         side,
@@ -533,11 +563,24 @@ export class DockRenderer {
       host.style[side] = px(depth + inset)
     }
     if (!mode) {
+      const style = a.control.style?.cornerStyle ?? this.options.appearance?.cornerStyle ?? 'folded'
+      wrapper.dataset.cornerStyle = style
       for (const corner of ['tl', 'tr', 'bl', 'br']) {
+        if (style === 'filled') {
+          const fill = el(this.c.doc, 'span', 'sd-fill')
+          fill.dataset.tip = corner
+          // A diagonal tangent to the outer arc has x+y = (2-√2)r.
+          // Add the visual size beyond this tangent, then clip in the frame.
+          const radius = Math.min(m.frameRadius, (width - m.gap) / 2, (height - m.gap) / 2)
+          fill.style.setProperty('--sd-diagonal', px(m.cornerSize + (2 - Math.SQRT2) * radius))
+          frame.append(fill)
+        }
         const e = el(this.c.doc, 'div', 'sd-corner')
         e.dataset.corner = corner
         e.dataset.areaId = a.id
-        e.title = folded ? 'Сначала разверните док' : 'Внутрь — разделить, к соседу — объединить'
+        e.title = folded
+          ? 'Сначала разверните док'
+          : 'Внутрь — разделить, наружу — расширить, Shift — объединить'
         if (folded) e.style.pointerEvents = 'none'
         wrapper.append(e)
       }
@@ -593,6 +636,7 @@ export class DockRenderer {
     this.gestures.cancel(false)
     if (!this.fitting) this.popup?.close(false)
     const active = this.c.doc.activeElement as HTMLElement | null
+    const focusOwner = active?.closest<HTMLElement>('.sd-area')?.dataset.id ?? this.core.mode?.id
     const action =
       active?.closest('.sd-root') === this.root && active.matches('.sd-controls > button,.sd-exit')
         ? active.dataset.action
@@ -610,13 +654,13 @@ export class DockRenderer {
       mode ? this.root.clientHeight : s.height,
     )
     for (const [id, v] of this.views) if (!s.areas.some((a) => a.id === id)) this.release(id, v)
-    if (!s.areas.some((a) => a.id === this.selected)) this.selected = s.areas[0].id
-    if (mode) this.selected = mode.id
     for (const a of s.areas) this.draw(a, s, mode, m)
-    this.popup?.reanchor(this.views.get(this.selected)?.frame)
+    if (this.popup) this.popup.reanchor(this.views.get(this.popup.ownerId)?.frame)
+    for (const op of this.constraints) op.refresh()
+    this.activity.refresh()
     if (action && mode?.kind !== 'focus') {
       const buttons = this.views
-        .get(this.selected)
+        .get(focusOwner ?? '')
         ?.frame.querySelectorAll<HTMLButtonElement>(':scope > .sd-notch button')
       ;[...(buttons ?? [])]
         .find(
@@ -645,6 +689,7 @@ export class DockRenderer {
     this.gestures.cancel(false)
     this.observer.disconnect()
     this.events.abort()
+    this.unwatch()
     this.off()
     this.unguard?.()
     this.popup?.close(false)

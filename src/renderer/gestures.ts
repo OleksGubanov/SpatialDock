@@ -22,6 +22,9 @@ import { box, el, px } from './controls.js'
 import type { Operation } from '../themes/index.js'
 
 interface Drag {
+  lastPoint?: PointerEvent
+  expansion?: { key: string; layout: Layout }
+  closing?: string
   invalid?: string
   flight?: FlyingControl
   extracted?: Layout
@@ -43,7 +46,7 @@ export const makeId = () =>
 function atPoint(s: Layout, x: number, y: number) {
   return s.areas.find(({ rect: r }) => x >= r.left && x < r.right && y >= r.top && y < r.bottom)
 }
-function choose(d: Drag, x: number, y: number): { cmd: Command; label: string } {
+function choose(d: Drag, x: number, y: number, shift: boolean): { cmd: Command; label: string } {
   const { source: a, handle, layout } = d,
     id = a.id
   const { edge, corner } = handle.dataset
@@ -71,7 +74,24 @@ function choose(d: Drag, x: number, y: number): { cmd: Command; label: string } 
         label: 'Разделить',
       }
     }
-    return { cmd: { type: 'partialJoin', id, target: b.id }, label: 'Объединить' }
+    const { left, right, top, bottom } = a.rect
+    const dx = Math.max(left - x, x - right),
+      dy = Math.max(top - y, y - bottom)
+    const side = dx >= dy ? (x < left ? 'left' : 'right') : y < top ? 'top' : 'bottom'
+    // The terminal boundary is magnetic. Always use the drag-start map,
+    // including when a previous preview moved the dock under the pointer.
+    const anchor =
+      axisOf(side) === 'x'
+        ? corner[0] === 't'
+          ? 'top'
+          : 'bottom'
+        : corner[1] === 'l'
+          ? 'left'
+          : 'right'
+    return {
+      cmd: { type: 'expand', id, side, at: b.rect[side], anchor, mergeTarget: shift ? b.id : undefined },
+      label: 'Расширить',
+    }
   }
   if (a === b) throw Error('Перенесите в другой док')
   // Compare physical distances first. On small targets keep a normal
@@ -101,7 +121,7 @@ export class Gestures {
   constructor(
     private plane: HTMLElement,
     private core: DockCore,
-    private commit: (cmd: Command) => void,
+    private commit: (cmd: Command) => boolean,
     signal: AbortSignal,
     private reflow: (s: Layout, moving?: string) => void,
     private cancelKey: () => string,
@@ -116,6 +136,16 @@ export class Gestures {
       },
       { capture: true, signal },
     )
+    for (const name of ['keydown', 'keyup'] as const)
+      plane.ownerDocument.addEventListener(
+        name,
+        (e) => {
+          const d = this.drag
+          if (e.key === 'Shift' && !e.repeat && d?.lastPoint && d.handle.dataset.corner)
+            this.move(d.lastPoint, e.shiftKey)
+        },
+        { capture: true, signal },
+      )
     plane.ownerDocument.addEventListener(
       'pointerout',
       (e) => {
@@ -153,10 +183,16 @@ export class Gestures {
       'pointerup',
       (e) => {
         if (this.drag?.pointer !== e.pointerId) return
+        const warned = this.drag.closing
         this.move(e)
-        const command = this.drag?.command
+        if (!this.drag) return
+        const { command, layout, closing } = this.drag
+        if (closing && closing !== warned) {
+          this.cancel()
+          return
+        }
         this.cancel(!command)
-        if (command) this.commit(command)
+        if (command && !this.commit(command)) this.reflow(layout)
       },
       { signal },
     )
@@ -216,12 +252,23 @@ export class Gestures {
     const overlay = el(this.plane.ownerDocument, 'div', 'sd-preview')
     overlay.dataset.operation = operation
     if (invalid) overlay.dataset.invalid = ''
-    box(overlay, r.left, r.top, span(r, 'x'), span(r, 'y'))
+    const moving =
+      operation === 'move'
+        ? this.plane.querySelector<HTMLElement>(':scope > [data-flight=inserted]')
+        : null
+    if (moving && moving.offsetLeft === r.left && moving.offsetTop === r.top) {
+      const frame = moving.querySelector<HTMLElement>(':scope > .sd-frame')!
+      const css = this.plane.ownerDocument.defaultView!.getComputedStyle(frame)
+      overlay.style.borderRadius = css.borderRadius
+      const gap = parseFloat(css.getPropertyValue('--sd-gap')) || 0
+      box(overlay, r.left + gap / 2, r.top + gap / 2, span(r, 'x') - gap, span(r, 'y') - gap)
+    } else box(overlay, r.left, r.top, span(r, 'x'), span(r, 'y'))
     this.plane.append(overlay)
   }
-  private move(e: PointerEvent) {
+  private move(e: PointerEvent, shift = e.shiftKey) {
     const d = this.drag
     if (!d || e.pointerId !== d.pointer) return
+    d.lastPoint = e
     const win = this.plane.ownerDocument.defaultView!
     if (e.clientX < 0 || e.clientY < 0 || e.clientX >= win.innerWidth || e.clientY >= win.innerHeight) {
       this.cancel()
@@ -229,6 +276,7 @@ export class Gestures {
     }
     this.clear()
     d.command = undefined
+    d.closing = undefined
     const { x, y } = this.point(e)
     if (!d.moved && Math.hypot(x - d.x, y - d.y) < 5 && !d.handle.dataset.edge) return
     d.moved = true
@@ -245,11 +293,24 @@ export class Gestures {
         d.flight.place(x, y)
         if (d.invalid) throw Error(d.invalid)
       }
-      const { cmd, label } = choose(d, x, y)
-      const r = this.core.preview(cmd)
+      const { cmd, label } = choose(d, x, y, shift)
+      const key = cmd.type === 'expand' ? JSON.stringify(cmd) : ''
+      const reuse = d.expansion?.key === key ? d.expansion : undefined
+      const r = reuse ? { ok: true as const, layout: reuse.layout } : this.core.preview(cmd)
       if (!r.ok) throw Error(r.reason)
       d.command = cmd
       if (grip) this.reflow(r.layout, d.source.id)
+      if (cmd.type === 'expand') {
+        if (!reuse) this.reflow(r.layout)
+        d.expansion = { key, layout: r.layout }
+        if (cmd.mergeTarget && !r.layout.areas.some((a) => a.id === cmd.mergeTarget)) {
+          d.closing = cmd.mergeTarget
+          hint.dataset.closing = cmd.mergeTarget
+        }
+      } else if (cmd.type === 'split' && d.expansion) {
+        this.reflow(d.layout)
+        d.expansion = undefined
+      }
       const primary = area(r.layout, cmd.type === 'split' ? cmd.newId : d.source.id)
       if (cmd.type === 'resize') {
         this.reflow(r.layout)
@@ -260,22 +321,18 @@ export class Gestures {
           if (JSON.stringify(b.rect) !== JSON.stringify(area(d.layout, b.id).rect))
             this.mark(b.rect, 'move')
       } else
-        this.mark(
-          primary.rect,
-          cmd.type === 'split' ? 'split' : cmd.type === 'partialJoin' ? 'join' : 'move',
-        )
+        this.mark(primary.rect, cmd.type === 'split' ? 'split' : cmd.type === 'expand' ? 'join' : 'move')
       hint.textContent =
-        (cmd.type === 'partialJoin' && d.layout.areas.length === r.layout.areas.length
-          ? 'Расширить'
-          : label) +
+        (d.closing ? 'Закроется док ' + d.closing : label) +
         ' · ' +
         span(primary.rect, 'x') +
         ' × ' +
         span(primary.rect, 'y')
     } catch (error) {
       hint.textContent = error instanceof Error ? error.message : 'Недопустимая цель'
-      if (d.handle.dataset.edge) this.reflow(d.layout)
-      if (grip && d.extracted) this.reflow(d.extracted, d.source.id)
+      if (d.handle.dataset.edge || d.expansion) this.reflow(d.layout)
+      d.expansion = undefined
+      if (grip) this.reflow(d.extracted ?? d.layout, d.source.id)
       const target = atPoint(d.extracted ?? d.layout, x, y)
       if (target) this.mark(target.rect, 'invalid', true)
     }
@@ -295,7 +352,7 @@ export class Gestures {
     delete d.handle.dataset.drag
     if (this.plane.hasPointerCapture(d.pointer)) this.plane.releasePointerCapture(d.pointer)
     this.clear()
-    if (rollback && d.moved && (d.handle.dataset.edge || d.flight)) this.reflow(d.layout)
+    if (rollback && d.moved) this.reflow(d.layout)
     return true
   }
 }

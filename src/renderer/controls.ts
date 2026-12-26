@@ -104,6 +104,7 @@ export function measure(root: HTMLElement) {
     border,
     depth,
     shoulder,
+    frameRadius: read('dock-radius',3),
     strip,
     along,
     across,

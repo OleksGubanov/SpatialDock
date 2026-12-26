@@ -185,23 +185,6 @@ body > aside {
   height: 26px;
   font-size: 20px;
 }
-#fields label {
-  display: grid;
-  grid-template-columns: 1fr 1.15fr;
-  align-items: center;
-  gap: 9px;
-  color: var(--neutral);
-  margin: 9px 0;
-}
-#fields select {
-  width: 100%;
-  padding: 6px 8px;
-  background: var(--bar);
-  border: 1px solid var(--line);
-  color: var(--ink);
-  font: inherit;
-  border-radius: 5px;
-}
 @media (max-width: 1100px) {
   body > header {
     padding: 8px;
@@ -264,8 +247,7 @@ body > aside {
   border-top: 1px solid var(--line);
   margin-top: 9px;
 }
-#preferences summary,
-#individual summary {
+#preferences summary {
   padding: 10px 0 4px;
   color: var(--ink);
   cursor: pointer;
@@ -311,12 +293,7 @@ body > aside {
 #preferences select {
   width: 146px;
 }
-#individual summary {
-  border-top: 1px solid var(--line);
-  padding-bottom: 8px;
-}
-#preferences summary::marker,
-#individual summary::marker {
+#preferences summary::marker {
   color: var(--neutral);
 }
 #algorithm {
@@ -324,7 +301,7 @@ body > aside {
   font-size: 12px;
   height: 32px;
 }
-@media (max-width: 1190px) {
+@media (max-width: 1740px) {
   body > header {
     flex-wrap: wrap;
   }
@@ -387,5 +364,12 @@ header:has(#return:not([hidden])) nav {
   }
   #return {
     max-width: 100%;
+  }
+}
+/* Keep the same workspace height when returning from Maximize. */
+@media (max-width: 1740px) {
+  header:has(#return:not([hidden])) nav {
+    display: flex;
+    visibility: hidden;
   }
 }

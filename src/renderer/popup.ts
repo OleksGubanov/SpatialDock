@@ -56,6 +56,9 @@ export class Popup {
     doc.addEventListener('scroll', () => this.position(), { signal, capture: true })
     this.node.querySelector<HTMLElement>('input,button:enabled')?.focus({ preventScroll: true })
   }
+  get ownerId() {
+    return this.a.id
+  }
   close(restore = true) {
     if (this.events.signal.aborted) return
     this.events.abort()

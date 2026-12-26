@@ -1,3 +1,4 @@
+import { expand, type Extension } from './expand.js'
 import { compress } from './pressure.js'
 import { collapse, cut, fit, join, remove, insertEdge, restore, snap } from './geometry.js'
 import {
@@ -26,6 +27,7 @@ export type Mode = { kind: 'maximize' | 'focus'; id: string }
 export type Command =
   | { type: 'split'; id: string; side: Side; at?: number; newId: string; content?: string | null }
   | { type: 'join' | 'partialJoin' | 'swap'; id: string; target: string }
+  | ({ type: 'expand'; id: string } & Extension)
   | { type: 'resize' | 'snap'; id: string; side: Side; at: number; threshold?: number }
   | {
       type: 'dock' | 'move'
@@ -87,6 +89,9 @@ function change(s: Layout, cmd: Command, m: Metrics, algorithm: Algorithm) {
       s.areas.push(b)
       break
     }
+    case 'expand':
+      expand(s, a, cmd, m)
+      break
     case 'join':
     case 'partialJoin':
       join(s, a, area(s, cmd.target), cmd.type === 'partialJoin', m)

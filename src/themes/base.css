@@ -516,8 +516,13 @@
   opacity: 0;
   pointer-events: none;
 }
-.sd-area[data-flight='inserted'] > .sd-frame > .sd-notch {
-  visibility: hidden;
+.sd-plane[data-carry] {
+  cursor: grabbing;
+}
+.sd-hint[data-closing] {
+  color: var(--sd-invalid-color);
+  font-weight: 650;
+  border-color: currentColor;
 }
 .sd-flight {
   z-index: 10;
@@ -547,3 +552,29 @@
 .sd-notch:not(.sd-flight) > .sd-controls > button {
   pointer-events: auto;
 }
+
+.sd-area[data-corner-style='filled'] > .sd-corner {
+  width: var(--sd-corner-hit-size);
+  height: var(--sd-corner-hit-size);
+  max-width: 50%;
+  max-height: 50%;
+}
+.sd-area[data-corner-style='filled'] > .sd-corner::before {
+  content: none;
+}
+.sd-fill {
+  position: absolute;
+  width: 50%;
+  height: 50%;
+  clip-path: polygon(0 0, var(--sd-diagonal) 0, 0 var(--sd-diagonal));
+  background: var(--sd-corner-background, var(--sd-muted));
+  pointer-events: none;
+  z-index: 2;
+}
+.sd-fill[data-tip^='t'] { top: 0; }
+.sd-fill[data-tip^='b'] { bottom: 0; }
+.sd-fill[data-tip$='l'] { left: 0; }
+.sd-fill[data-tip$='r'] { right: 0; }
+.sd-fill[data-tip='tr'] { transform: scaleX(-1); }
+.sd-fill[data-tip='bl'] { transform: scaleY(-1); }
+.sd-fill[data-tip='br'] { transform: rotate(180deg); }

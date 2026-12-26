@@ -72,8 +72,46 @@ export function customize(doc: Document, a: Area, apply: (patch: Partial<Control
   }
   form.append(sizeField('strip'))
   const details = el(doc, 'details', '')
-  details.append(el(doc, 'summary', '', 'Размеры дока'))
+  details.append(el(doc, 'summary', '', 'Размеры и уголки'))
   for (const key of localSizes) if (key !== 'strip') details.append(sizeField(key))
+  const kind = el(doc, 'select', '')
+  kind.name = 'cornerStyle'
+  for (const [value, title] of [
+    ['', 'Из темы'],
+    ['folded', 'Сгиб'],
+    ['filled', 'Заливка 45°'],
+  ]) {
+    const option = el(doc, 'option', '', title)
+    option.value = value
+    kind.append(option)
+  }
+  kind.value = local.cornerStyle ?? ''
+  kind.onchange = () => {
+    if (kind.value === 'filled' || kind.value === 'folded') local.cornerStyle = kind.value
+    else delete local.cornerStyle
+    patch.style = local
+  }
+  const kindLabel = el(doc, 'label', '', 'Вид уголка')
+  kindLabel.append(kind)
+  details.append(kindLabel)
+  const colorLabel = el(doc, 'label', '', 'Цвет RGBA')
+  const rgba = el(doc, 'input', '')
+  rgba.name = 'cornerColor'
+  rgba.placeholder = 'Из темы'
+  rgba.title = 'Красный, зелёный, синий от 0 до 255 и альфа от 0 до 1. Например, 120, 160, 240, 0.8'
+  rgba.value = local.cornerColor?.join(', ') ?? ''
+  rgba.oninput = () => {
+    const values = rgba.value.trim().split(/[, ]+/).map(Number)
+    const valid =
+      values.length === 4 &&
+      values.every((n, i) => Number.isFinite(n) && n >= 0 && n <= (i === 3 ? 1 : 255))
+    rgba.setCustomValidity(!rgba.value.trim() || valid ? '' : rgba.title)
+    if (!rgba.value.trim()) delete local.cornerColor
+    else if (valid) local.cornerColor = [values[0], values[1], values[2], values[3]]
+    patch.style = local
+  }
+  colorLabel.append(rgba)
+  details.append(colorLabel)
   form.append(details)
   const foot = el(doc, 'div', 'sd-form-buttons')
   const reset = el(doc, 'button', 'sd-item', 'Сбросить')

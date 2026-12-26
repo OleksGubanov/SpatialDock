@@ -55,6 +55,42 @@ export function preferences(node, state, theme, apply) {
     })
     geometry.append(labeled(labels[key], field))
   }
+  const corners = make('details')
+  const kind = make('select', { name: 'cornerStyle' })
+  kind.add(new Option('Из темы', ''))
+  kind.add(new Option('Сгиб', 'folded'))
+  kind.add(new Option('Заливка 45°', 'filled'))
+  kind.value = appearance.cornerStyle ?? ''
+  kind.onchange = () => {
+    if (kind.value) appearance.cornerStyle = kind.value
+    else delete appearance.cornerStyle
+    apply()
+  }
+  const rgb = appearance.cornerColor ?? (theme === 'dark' ? [166, 178, 195, 1] : [101, 116, 137, 1])
+  const picker = make('input', {
+    name: 'cornerColor',
+    type: 'color',
+    value:
+      '#' +
+      rgb
+        .slice(0, 3)
+        .map((n) => Math.round(n).toString(16).padStart(2, '0'))
+        .join(''),
+  })
+  const opacity = number('cornerAlpha', 0, 1, rgb[3], updateCorner, 0.01)
+  function updateCorner() {
+    appearance.cornerColor = [1, 3, 5]
+      .map((i) => parseInt(picker.value.slice(i, i + 2), 16))
+      .concat(+opacity.value)
+    apply()
+  }
+  picker.onchange = updateCorner
+  corners.append(
+    make('summary', {}, 'Уголки'),
+    labeled('Вид уголка', kind),
+    labeled('Цвет', picker),
+    labeled('Непрозрачность', opacity),
+  )
   const effects = make('details', { open: true })
   const selector = make('select', { name: 'operation' })
   selector.setAttribute('aria-label', 'Жест')
@@ -126,5 +162,5 @@ export function preferences(node, state, theme, apply) {
     state.showCollapse = v
     apply()
   })
-  node.replaceChildren(labeled('Кнопка сворачивания', button), geometry, effects, reset)
+  node.replaceChildren(labeled('Кнопка сворачивания', button), geometry, corners, effects, reset)
 }

@@ -1,6 +1,6 @@
 import { preferences } from './preferences.js'
 import { contents, palette } from './contents.js'
-import { DockCore, area } from '../dist/core/index.js'
+import { DockCore } from '../dist/core/index.js'
 import { DockRenderer } from '../dist/renderer/index.js'
 import { names, preset } from './layouts.js'
 const $ = (q) => document.querySelector(q)
@@ -11,6 +11,11 @@ const shapes = [
   'M10 2v16M2 10h16',
   'M12.5 2v10.5H18M2 7.5h10.5M7.5 7.5V18M7.5 12.5h5',
   'M6 2v16M10 2v16M14 2v16',
+  'M2 14h16M7 2v12M13 2v12M7 10h6M13 6h5',
+  'M6 2v13M10 2v13M14 2v13M2 15h16M2 6h4M6 10h4M10 8h4M14 10h4',
+  'M7 2v6M13 2v6M2 8h16',
+  'M8 2v14M2 9h6M8 11h10M2 16h16',
+  'M10 2v16M2 7l5-5M13 18l5-5',
 ]
 const stores = new Map()
 const get = (k) => {
@@ -54,57 +59,15 @@ $('#algorithm').onchange = () => {
 let name = names.includes(get('active')) ? get('active') : names[0]
 let theme = get('theme') === 'light' ? 'light' : 'dark'
 const current = () => stores.get(name)
-const settings = [
-  ['id', 'Док', {}],
-  ['side', 'Сторона', { top: 'Сверху', right: 'Справа', bottom: 'Снизу', left: 'Слева' }],
-  ['align', 'Выравнивание', { start: 'В начале', center: 'По центру', end: 'В конце' }],
-  ['order', 'Порядок', { forward: 'Прямой', reverse: 'Обратный' }],
-  ['display', 'Подпись', { icon: 'Иконка', text: 'Название', both: 'Оба' }],
-  [
-    'vertical',
-    'На боковой грани',
-    {
-      rotated: 'По стороне',
-      clockwise: '+90°',
-      counterclockwise: '−90°',
-      horizontal: 'Горизонтально',
-      icon: 'Только иконка',
-    },
-  ],
-]
-function fields() {
-  if ($('aside').hidden) return
-  const { renderer, core } = current()
-  const s = core.layout,
-    a = area(s, renderer.activeId)
-  $('#fields').replaceChildren(
-    ...settings.map(([key, title, choices]) => {
-      const label = document.createElement('label'),
-        select = document.createElement('select')
-      label.textContent = title
-      select.name = key
-      if (key === 'id')
-        choices = Object.fromEntries(
-          s.areas.map((b) => [b.id, 'Док ' + (b.id.length > 8 ? b.id.slice(0, 4).toUpperCase() : b.id)]),
-        )
-      for (const [id, caption] of Object.entries(choices)) select.add(new Option(caption, id))
-      select.value = key === 'id' ? a.id : String(a.control[key])
-      select.disabled = !!a.collapsed && key === 'side'
-      select.onchange = () => {
-        if (key === 'id') renderer.select(select.value)
-        else
-          renderer.run({
-            type: 'control',
-            id: a.id,
-            patch: { [key]: select.value },
-          })
-        fields()
-        $('#fields [name=' + key + ']')?.focus({ preventScroll: true })
-      }
-      label.append(select)
-      return label
-    }),
-  )
+const help = {
+  'Multi-area': 'Потяните левый угол D через B в A. Нижний ряд останется на месте.',
+  Cascade: 'Потяните правый угол A до D. Обратите внимание на границу C и G.',
+  Blocked: 'Потяните правый угол A в C. Верхний ряд слишком низкий для перестройки.',
+  Reflow: 'Потяните правый верхний угол A в B. Соседи перестроятся под новой полосой.',
+  Corners: 'Слева — сгиб, справа — заливка 45°. Откройте «…» → «Размеры и уголки».',
+  Grid: 'Тяните угол за границу для расширения. Shift при перетаскивании — явное объединение.',
+  Columns: 'Тяните угол A в B. Повторите с Shift, чтобы объединить доки.',
+  'T-junction': 'Потяните верхний правый угол A в B. Shift разрешает закрыть B.',
 }
 function update() {
   const { core } = current()
@@ -121,11 +84,11 @@ function update() {
     ? 'Нажмите Esc или кнопку возврата, чтобы выйти'
     : core.layout.areas.length === 1
       ? 'Потяните уголок внутрь, чтобы разделить док'
-      : name === 'Chain'
-        ? 'Потяните первую границу вправо. Смените способ сжатия и сравните результат.'
-        : 'Уголок — разделить или объединить  ·  Захват — переставить  ·  Граница — изменить размер'
+      : (help[name] ??
+        (name === 'Chain'
+          ? 'Потяните первую границу вправо. Смените способ сжатия и сравните результат.'
+          : 'Уголок внутрь — разделить, наружу — расширить  ·  Shift — объединить'))
   if (core.mode) toggle(false)
-  fields()
 }
 function switchTo(key) {
   if (current()?.core.mode) return
@@ -142,7 +105,6 @@ function switchTo(key) {
       contents,
       palette,
       ...prefs,
-      onActive: fields,
     })
     stores.set(key, { container, core, renderer })
     core.subscribe(() => {
@@ -176,7 +138,6 @@ function setTheme(t) {
 function toggle(open) {
   $('aside').hidden = !open
   $('#settings').setAttribute('aria-expanded', String(open))
-  fields()
 }
 $('#theme').onclick = () => setTheme(theme === 'light' ? 'dark' : 'light')
 $('#settings').onclick = () => toggle($('aside').hidden)
@@ -194,7 +155,7 @@ $('#reset').onclick = () => {
   switchTo(name)
 }
 document.addEventListener('keydown', (e) => {
-  if (e.defaultPrevented) return
+  if (e.defaultPrevented || e.isComposing || document.querySelector('.sd-popup')) return
   if (e.key === 'Escape' && !$('aside').hidden) {
     toggle(false)
     $('#settings').focus()
