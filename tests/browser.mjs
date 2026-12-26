@@ -1,3 +1,4 @@
+import { globalStyles, themeControls } from './appearance.mjs'
 import { picker } from './picker.mjs'
 import { chromium } from 'playwright'
 import { build } from 'esbuild'
@@ -161,20 +162,26 @@ try {
   console.log('SD-02–06 corner hit tests, join, expand, resize, swap, docking, cancellation')
   await layout('Non-slicing')
   await action(panel('B'), 'menu').click()
-  assert.equal(await p.getByRole('menuitem').count(), 8)
+  assert.equal(await p.getByRole('menuitem').count(), 9)
   await shot('commands-dark')
   await p.keyboard.press('Escape')
   const baseline = await rect(panel('B'))
-  await action(panel('B'), 'maximize').click()
+  await cmd(panel('B'), 'maximize')
   assert.equal(await panels().count(), 1)
   assert.equal(await panel('B').locator('.sd-corner').count(), 0)
-  assert.equal(await action(panel('B'), 'maximize').getAttribute('title'), 'Вернуть раскладку')
+  assert.equal(await action(panel('B'), 'maximize').count(), 0)
+  await action(panel('B'), 'menu').click()
+  assert.equal(
+    await p.locator('.sd-popup [data-action=maximize]').getAttribute('title'),
+    'Вернуть раскладку',
+  )
+  await p.keyboard.press('Escape')
   await shot('maximize')
   await p.setViewportSize({ width: 900, height: 740 })
   await p.waitForTimeout(80)
   await p.setViewportSize({ width: 1280, height: 800 })
   await p.waitForTimeout(80)
-  await action(panel('B'), 'maximize').click()
+  await cmd(panel('B'), 'maximize')
   assert.deepEqual(baseline, await rect(panel('B')))
   await cmd(panel('B'), 'focus')
   await p.locator('.sd-exit').waitFor()
@@ -216,6 +223,7 @@ try {
   assert.equal(await p.locator('main .sd-content > *').count(), 0)
   console.log('SD-09–11, CH-01,09,10,12 themes, focus, restore, persistence, independent settings')
   await picker(p, panel, action, shot)
+  await themeControls(p, panel, action, shot)
   const js = await build({
     entryPoints: ['tests/fixture.js'],
     bundle: true,
@@ -238,6 +246,7 @@ try {
   const first = p.locator('.sd-area[data-id=A]').first()
   const selector = action(first, 'selector')
   const state = () => p.evaluate(() => window.core.layout.areas[0])
+  await globalStyles(p, use, exec, begin, shot)
   await use({ width: 340, height: 400 })
   await p.evaluate(() => {
     const btn = document.createElement('button')

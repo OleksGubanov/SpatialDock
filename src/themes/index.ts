@@ -35,3 +35,4 @@ export function icon(name: IconName, doc: Document = document) {
   svg.append(path)
   return svg
 }
+export * from './appearance.js'

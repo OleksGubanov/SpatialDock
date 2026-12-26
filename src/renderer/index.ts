@@ -27,10 +27,13 @@ import {
 } from './controls.js'
 import { Gestures, makeId } from './gestures.js'
 import { Popup } from './popup.js'
-import { type IconFactory, type IconName } from '../themes/index.js'
+import { appearanceRules, type Appearance, type IconFactory, type IconName } from '../themes/index.js'
 export type { PaletteSection } from './controls.js'
 export type { Content, Palette }
 export interface Options {
+  showCollapse?: boolean
+  appearance?: Appearance
+  cancelKey?: string
   theme?: 'light' | 'dark'
   contents?: Content[]
   palette?: Palette
@@ -104,6 +107,7 @@ export class DockRenderer {
       win = doc.defaultView!
     this.c = {
       doc,
+      showCollapse: options.showCollapse ?? true,
       theme: options.theme ?? 'dark',
       icons: options.icons ?? {},
       palette: options.palette ?? {},
@@ -115,10 +119,18 @@ export class DockRenderer {
     const signal = this.events.signal
     this.root = el(doc, 'div', 'sd-root')
     this.root.dataset.sdTheme = this.c.theme
+    if (options.appearance) this.applyAppearance(options.appearance)
     this.plane = el(doc, 'div', 'sd-plane')
     this.root.append(this.plane)
     container.append(this.root)
-    this.gestures = new Gestures(this.plane, core, (cmd) => this.run(cmd), signal)
+    this.gestures = new Gestures(
+      this.plane,
+      core,
+      (cmd) => this.run(cmd),
+      signal,
+      (s) => this.reflow(s),
+      () => this.options.cancelKey ?? 'Escape',
+    )
     this.root.addEventListener('click', (e) => this.click(e), { signal })
     for (const event of ['focusin', 'pointerdown'] as const)
       this.root.addEventListener(
@@ -166,6 +178,30 @@ export class DockRenderer {
     this.emit('active', { id })
     this.options.onActive?.(id)
   }
+  private applyAppearance(config: Appearance) {
+    for (const [name, value] of appearanceRules(config)) this.root.style.setProperty(name, value)
+  }
+  setAppearance(config: Appearance) {
+    const previous = this.options.appearance
+    try {
+      this.applyAppearance(config)
+      this.refresh()
+    } catch (error) {
+      this.applyAppearance(previous ?? {})
+      throw error
+    }
+    this.options = { ...this.options, appearance: structuredClone(config) }
+    for (const r of this.windows.values()) r.setAppearance(config)
+    for (const v of this.views.values()) v.child?.setAppearance(config)
+    this.render()
+  }
+  setShowCollapse(show: boolean) {
+    this.options = { ...this.options, showCollapse: show }
+    this.c.showCollapse = show
+    for (const r of this.windows.values()) r.setShowCollapse(show)
+    for (const v of this.views.values()) v.child?.setShowCollapse(show)
+    this.render()
+  }
   setTheme(theme: Context['theme']) {
     this.c.theme = theme
     this.root.dataset.sdTheme = theme
@@ -176,7 +212,8 @@ export class DockRenderer {
   }
   refresh() {
     if (this.destroyed || !this.root.clientWidth || !this.root.clientHeight) return
-    const { along, across, strip } = measure(this.root)
+    const { along, across, strip, corner } = measure(this.root)
+    this.root.style.setProperty('--sd-effective-corner', px(corner))
     this.fitting = true
     try {
       this.core.viewport(this.root.clientWidth, this.root.clientHeight, { along, across, strip })
@@ -229,6 +266,7 @@ export class DockRenderer {
         () => {
           this.popup = undefined
         },
+        (patch) => this.run({ type: 'control', id: a.id, patch }),
       )
     } else this.act(a, key, b.dataset.content)
   }
@@ -402,7 +440,11 @@ export class DockRenderer {
       v.nest = undefined
     }
   }
-  private draw(a: Area, s: Layout, mode: Mode | null, m: Sizing) {
+  private reflow(s: Layout) {
+    const m = measure(this.root)
+    for (const a of s.areas) if (this.views.has(a.id)) this.draw(a, s, null, m, true)
+  }
+  private draw(a: Area, s: Layout, mode: Mode | null, m: Sizing, preview = false) {
     const v = this.views.get(a.id) ?? this.create(a)
     const { wrapper, frame, host } = v
     const focus = mode?.kind === 'focus'
@@ -453,11 +495,17 @@ export class DockRenderer {
         wrapper.append(edge)
       }
     }
-    this.mount(v, a)
+    if (!preview) this.mount(v, a)
     const key = host.clientWidth + 'x' + host.clientHeight
     if (v.lastSize !== key) {
       v.lastSize = key
-      this.emit('resize', { id: a.id, host, width: host.clientWidth, height: host.clientHeight })
+      this.emit('resize', {
+        preview,
+        id: a.id,
+        host,
+        width: host.clientWidth,
+        height: host.clientHeight,
+      })
     }
   }
   private focusMode(on: boolean) {
@@ -488,7 +536,7 @@ export class DockRenderer {
     }
   }
   private render() {
-    this.gestures.cancel()
+    this.gestures.cancel(false)
     if (!this.fitting) this.popup?.close(false)
     const active = this.c.doc.activeElement as HTMLElement | null
     const action =
@@ -519,7 +567,7 @@ export class DockRenderer {
       ;[...(buttons ?? [])]
         .find(
           (b) =>
-            b.dataset.action === (action === 'exit' ? 'maximize' : action) &&
+            b.dataset.action === (action === 'exit' ? 'menu' : action) &&
             b.dataset.content === active?.dataset.content,
         )
         ?.focus({ preventScroll: true })
@@ -540,6 +588,7 @@ export class DockRenderer {
     if (this.destroyed) return
     this.destroyed = true
     this.focusMode(false)
+    this.gestures.cancel(false)
     this.observer.disconnect()
     this.events.abort()
     this.off()

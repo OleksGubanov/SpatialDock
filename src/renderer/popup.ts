@@ -1,5 +1,6 @@
+import { customize } from './customize.js'
 import { sections } from './sections.js'
-import { type Area, type Mode } from '../core/index.js'
+import { type Area, type Control, type Mode } from '../core/index.js'
 import { type IconName } from '../themes/index.js'
 import { button, el, px, type Context } from './controls.js'
 
@@ -13,6 +14,7 @@ export class Popup {
     mode: Mode | null,
     private action: (key: string, value?: string) => void,
     private done: () => void,
+    private setControl: (patch: Partial<Control>) => void,
   ) {
     const doc = c.doc
     this.events = new doc.defaultView!.AbortController()
@@ -20,7 +22,7 @@ export class Popup {
     this.node = el(doc, 'div', 'sd-popup')
     const menu = anchor.dataset.action === 'menu'
     this.node.dataset.sdTheme = c.theme
-    this.node.setAttribute('role', menu ? 'menu' : 'dialog')
+    this.node.setAttribute('role', 'dialog')
     this.node.setAttribute('aria-label', anchor.title)
     anchor.setAttribute('aria-expanded', 'true')
     doc.body.append(this.node)
@@ -92,7 +94,8 @@ export class Popup {
       this.close()
       return
     }
-    const items = [...this.node.querySelectorAll<HTMLElement>('.sd-item:enabled')]
+    if (this.c.doc.activeElement?.closest('.sd-style')) return
+    const items = [...this.node.querySelectorAll<HTMLElement>('.sd-item:enabled:not(.sd-style *)')]
     const idx = items.indexOf(this.c.doc.activeElement as HTMLElement)
     if (idx >= 0 && (e.key === 'Insert' || (e.shiftKey && e.key === 'F10'))) {
       e.preventDefault()
@@ -136,6 +139,12 @@ export class Popup {
     }
   }
   private commands(mode: Mode | null) {
+    this.node.classList.add('sd-menu')
+    const actions = el(this.c.doc, 'div', 'sd-actions')
+    actions.setAttribute('role', 'menu')
+    actions.setAttribute('aria-label', 'Действия')
+    actions.append(el(this.c.doc, 'div', 'sd-group', 'Действия'))
+    this.node.append(actions)
     const item = (key: string, name: string, symbol: IconName, disabled = false) => {
       const b = button(this.c, key, name, symbol)
       b.className = 'sd-item'
@@ -146,13 +155,19 @@ export class Popup {
         this.close()
         this.action(key)
       }
-      this.node.append(b)
+      actions.append(b)
     }
-    const sep = () => this.node.append(el(this.c.doc, 'div', 'sd-sep'))
+    const sep = () => actions.append(el(this.c.doc, 'div', 'sd-sep'))
     const locked = !!mode || !!this.a.collapsed
     item('horizontal', 'Разделить горизонтально', 'horizontal', locked)
     item('vertical', 'Разделить вертикально', 'vertical', locked)
     sep()
+    item(
+      'collapse',
+      this.a.collapsed ? 'Развернуть док' : 'Свернуть док',
+      this.a.collapsed ? 'restore' : 'collapse',
+      !!mode,
+    )
     item('maximize', mode ? 'Вернуть раскладку' : 'Увеличить зону', mode ? 'unmaximize' : 'maximize')
     item('focus', 'Сфокусироваться на зоне', 'focus')
     sep()
@@ -161,6 +176,12 @@ export class Popup {
     item('newWindow', 'Открыть в новом окне', 'empty', !!mode)
     sep()
     item('close', 'Закрыть док', 'close', !!mode)
+    this.node.append(
+      customize(this.c.doc, this.a, (patch) => {
+        this.close()
+        this.setControl(patch)
+      }),
+    )
   }
   private palette(onlyPins: boolean) {
     const { doc, registry, palette: p } = this.c

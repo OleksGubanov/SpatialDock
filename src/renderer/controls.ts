@@ -33,6 +33,7 @@ export interface Palette {
   padding?: number
 }
 export interface Context {
+  showCollapse: boolean
   doc: Document
   icons: Partial<Record<IconName, IconFactory>>
   registry: Map<string, Content>
@@ -74,13 +75,14 @@ export function button(
 export function measure(root: HTMLElement) {
   const css = root.ownerDocument.defaultView!.getComputedStyle(root)
   function read(name: string, fallback: number) {
-    return Math.round(parseFloat(css.getPropertyValue('--sd-' + name)) || fallback)
+    const n = parseFloat(css.getPropertyValue('--sd-' + name))
+    return Number.isFinite(n) ? Math.round(n) : fallback
   }
   const hit = read('hit', 22),
     gap = read('gap', 4),
     padding = read('padding', 5),
     radius = read('radius', 10)
-  const corner = read('corner-hit-size', 15),
+  const corner = Math.max(read('corner-size', 9) + Math.ceil(gap / 2), read('corner-hit-size', 15)),
     space = read('control-gap', 2),
     border = read('border-width', 1)
   const depth = Math.max(hit + 4, read('notch-depth', 32)),
@@ -157,17 +159,12 @@ export function notch(
   )
   collapse.disabled = !!mode
   collapse.setAttribute('aria-expanded', String(!folded))
-  const max = button(
-    c,
-    'maximize',
-    mode ? 'Вернуть раскладку' : 'Увеличить зону',
-    mode ? 'unmaximize' : 'maximize',
-  )
   const menu = button(c, 'menu', 'Команды дока', 'more')
-  menu.setAttribute('aria-haspopup', 'menu')
+  menu.setAttribute('aria-haspopup', 'dialog')
   const { hit, space, corner, shoulder, border } = m
   const limit = (vertical ? height : width) - corner * 2 - shoulder * 2
-  const capacity = limit - 5 * hit - 4 * space - 12
+  const fixed = c.showCollapse ? 4 : 3
+  const capacity = limit - fixed * hit - (fixed - 1) * space - 12
   const pinCount = Math.max(0, Math.min(a.pins.length, Math.floor(capacity / (hit + space))))
   const hidden = pinCount < a.pins.length
   const textRoom = capacity - pinCount * (hit + space)
@@ -223,7 +220,7 @@ export function notch(
     overflow.setAttribute('aria-haspopup', 'dialog')
     pins.push(overflow)
   }
-  const controls = [grip, selector, ...pins, collapse, max, menu]
+  const controls = [grip, selector, ...pins, ...(c.showCollapse ? [collapse] : []), menu]
   if (order === 'reverse') controls.reverse()
   row.append(...controls)
   const length =

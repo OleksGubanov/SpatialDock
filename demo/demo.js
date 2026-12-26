@@ -1,3 +1,4 @@
+import { preferences } from './preferences.js'
 import { contents, palette } from './contents.js'
 import { DockCore, area } from '../dist/core/index.js'
 import { DockRenderer } from '../dist/renderer/index.js'
@@ -24,6 +25,23 @@ function save(k, v) {
   } catch {
     $('.status').textContent = 'Хранилище недоступно. Изменения остаются до закрытия страницы.'
   }
+}
+let saved
+try {
+  saved = JSON.parse(get('preferences'))
+} catch {
+  saved = null
+}
+const prefs = {
+  showCollapse: saved?.showCollapse ?? true,
+  appearance: saved?.appearance ?? { sizes: {}, effects: {} },
+}
+function apply() {
+  for (const { renderer } of stores.values()) {
+    renderer.setAppearance(prefs.appearance)
+    renderer.setShowCollapse(prefs.showCollapse)
+  }
+  save('preferences', JSON.stringify(prefs))
 }
 let name = names.includes(get('active')) ? get('active') : names[0]
 let theme = get('theme') === 'light' ? 'light' : 'dark'
@@ -88,6 +106,7 @@ function fields() {
 }
 function update() {
   const { core } = current()
+  $('#return').hidden = core.mode?.kind !== 'maximize'
   $('#undo').disabled = !core.canUndo
   $('#redo').disabled = !core.canRedo
   $('#reset').disabled = !!core.mode
@@ -114,7 +133,13 @@ function switchTo(key) {
     const core = new DockCore(preset(key))
     const json = get(key)
     if (json) core.load(json)
-    const renderer = new DockRenderer(container, core, { theme, contents, palette, onActive: fields })
+    const renderer = new DockRenderer(container, core, {
+      theme,
+      contents,
+      palette,
+      ...prefs,
+      onActive: fields,
+    })
     stores.set(key, { container, core, renderer })
     core.subscribe(() => {
       save(key, core.serialize())
@@ -140,6 +165,7 @@ function setTheme(t) {
   theme = t
   document.body.dataset.sdTheme = t
   save('theme', t)
+  preferences($('#preferences'), prefs, theme, apply)
   $('#theme').title = t === 'light' ? 'Тёмная тема' : 'Светлая тема'
   for (const v of stores.values()) v.renderer.setTheme(t)
 }
@@ -151,6 +177,7 @@ function toggle(open) {
 $('#theme').onclick = () => setTheme(theme === 'light' ? 'dark' : 'light')
 $('#settings').onclick = () => toggle($('aside').hidden)
 $('#dismiss').onclick = () => toggle(false)
+$('#return').onclick = () => current().renderer.run({ type: 'exit' })
 $('#undo').onclick = () => current().renderer.run({ type: 'undo' })
 $('#redo').onclick = () => current().renderer.run({ type: 'redo' })
 $('#reset').onclick = () => {

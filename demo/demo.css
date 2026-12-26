@@ -248,3 +248,114 @@ body > aside {
     padding: 7px;
   }
 }
+#preferences {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+#preferences label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--neutral);
+  margin: 7px 0;
+}
+#preferences details {
+  border-top: 1px solid var(--line);
+  margin-top: 9px;
+}
+#preferences summary,
+#individual summary {
+  padding: 10px 0 4px;
+  color: var(--ink);
+  cursor: pointer;
+  font-weight: 600;
+}
+#preferences select,
+#preferences input:not([type='checkbox']),
+#algorithm {
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--ink);
+  padding: 4px 6px;
+  background: var(--bar);
+  min-height: 28px;
+  box-sizing: border-box;
+}
+#preferences input[type='number'] {
+  width: 72px;
+}
+#preferences input[type='color'] {
+  width: 34px;
+  padding: 2px;
+  cursor: pointer;
+}
+#preferences input[type='checkbox'] {
+  accent-color: var(--mark);
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+#preferences .channels {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 14px;
+}
+#preferences button {
+  margin-top: 5px;
+  padding: 0 8px;
+  color: var(--mark);
+}
+#preferences select {
+  width: 146px;
+}
+#individual summary {
+  border-top: 1px solid var(--line);
+  padding-bottom: 8px;
+}
+#preferences summary::marker,
+#individual summary::marker {
+  color: var(--neutral);
+}
+#algorithm {
+  cursor: pointer;
+  font-size: 12px;
+  height: 32px;
+}
+@media (max-width: 1190px) {
+  body > header {
+    flex-wrap: wrap;
+  }
+  body > header nav {
+    order: 3;
+    width: 100%;
+    justify-content: safe center;
+    overflow-x: auto;
+  }
+}
+@media (max-width: 520px) {
+  #algorithm {
+    width: 100px;
+  }
+  .tools {
+    gap: 0;
+  }
+  body > header button {
+    padding: 0 5px;
+  }
+  .rule {
+    margin: 0 1px;
+  }
+}
+#return[hidden] {
+  display: none;
+}
+#return {
+  background: var(--selected);
+  color: var(--mark);
+}
+header:has(#return:not([hidden])) nav {
+  display: none;
+}

@@ -2,6 +2,10 @@ import {
   adjacent,
   area,
   axisOf,
+  boundary,
+  cross,
+  start,
+  end,
   clamp,
   span,
   type Area,
@@ -11,9 +15,12 @@ import {
   type Rect,
   type Side,
 } from '../core/index.js'
-import { box, el } from './controls.js'
+import { box, el, px } from './controls.js'
+
+import type { Operation } from '../themes/index.js'
 
 interface Drag {
+  moved?: boolean
   pointer: number
   source: Area
   layout: Layout
@@ -80,7 +87,50 @@ export class Gestures {
     private core: DockCore,
     private commit: (cmd: Command) => void,
     signal: AbortSignal,
+    private reflow: (s: Layout) => void,
+    private cancelKey: () => string,
   ) {
+    plane.ownerDocument.addEventListener(
+      'keydown',
+      (e) => {
+        if (!this.drag || (e.key !== 'Escape' && e.key !== this.cancelKey())) return
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        this.cancel()
+      },
+      { capture: true, signal },
+    )
+    plane.ownerDocument.addEventListener(
+      'pointerout',
+      (e) => {
+        if (this.drag && e.relatedTarget === null && e.pointerId === this.drag.pointer) this.cancel()
+      },
+      { signal },
+    )
+    plane.addEventListener(
+      'pointerover',
+      (e) => {
+        if (this.drag) return
+        const edge = (e.target as Element).closest<HTMLElement>('.sd-edge')
+        if (edge?.closest('.sd-plane') !== plane) return
+        this.clear()
+        const layout = core.layout
+        this.line(
+          layout,
+          area(layout, edge.closest<HTMLElement>('.sd-area')!.dataset.id!),
+          edge.dataset.edge as Side,
+          true,
+        )
+      },
+      { signal },
+    )
+    plane.addEventListener(
+      'pointerout',
+      (e) => {
+        if (!this.drag && (e.target as Element).closest('.sd-plane') === plane) this.clear()
+      },
+      { signal },
+    )
     plane.addEventListener('pointerdown', (e) => this.down(e), { signal })
     plane.addEventListener('pointermove', (e) => this.move(e), { signal })
     plane.addEventListener(
@@ -89,7 +139,7 @@ export class Gestures {
         if (this.drag?.pointer !== e.pointerId) return
         this.move(e)
         const command = this.drag.command
-        this.cancel()
+        this.cancel(!command)
         if (command) this.commit(command)
       },
       { signal },
@@ -106,7 +156,10 @@ export class Gestures {
   }
   private point(e: PointerEvent) {
     const r = this.plane.getBoundingClientRect()
-    return { x: Math.round(e.clientX - r.left), y: Math.round(e.clientY - r.top) }
+    return {
+      x: Math.round(((e.clientX - r.left) * this.plane.offsetWidth) / r.width),
+      y: Math.round(((e.clientY - r.top) * this.plane.offsetHeight) / r.height),
+    }
   }
   private down(e: PointerEvent) {
     if (this.drag || e.button !== 0 || !e.isPrimary || this.core.mode) return
@@ -119,14 +172,33 @@ export class Gestures {
     e.preventDefault()
     this.plane.setPointerCapture(e.pointerId)
     handle.dataset.drag = ''
+    this.clear()
+    if (handle.dataset.edge) this.line(layout, source, handle.dataset.edge as Side, true)
     this.drag = { source, layout, handle, pointer: e.pointerId, ...this.point(e), newId: makeId() }
   }
   private clear() {
-    for (const node of this.plane.querySelectorAll(':scope > .sd-preview,:scope > .sd-hint'))
+    for (const node of this.plane.querySelectorAll(
+      ':scope > .sd-preview,:scope > .sd-hint,:scope > .sd-line',
+    ))
       node.remove()
   }
-  private mark(r: Rect, invalid = false) {
+  private line(layout: Layout, a: Area, side: Side, hover = false) {
+    const axis = axisOf(side),
+      along = cross(axis)
+    const members = [...boundary(layout, a, side).keys()]
+    const from = Math.min(...members.map((b) => b.rect[start(along)]))
+    const to = Math.max(...members.map((b) => b.rect[end(along)]))
+    const line = el(this.plane.ownerDocument, 'div', hover ? 'sd-line' : 'sd-line sd-preview')
+    line.dataset.operation = 'resize'
+    line.dataset.axis = axis
+    line.style[start(along)] = px(from)
+    line.style[start(axis)] = px(a.rect[side])
+    line.style[axis === 'x' ? 'height' : 'width'] = px(to - from)
+    this.plane.append(line)
+  }
+  private mark(r: Rect, operation: Operation, invalid = false) {
     const overlay = el(this.plane.ownerDocument, 'div', 'sd-preview')
+    overlay.dataset.operation = operation
     if (invalid) overlay.dataset.invalid = ''
     box(overlay, r.left, r.top, span(r, 'x'), span(r, 'y'))
     this.plane.append(overlay)
@@ -137,7 +209,8 @@ export class Gestures {
     this.clear()
     d.command = undefined
     const { x, y } = this.point(e)
-    if (Math.hypot(x - d.x, y - d.y) < 5) return
+    if (!d.moved && Math.hypot(x - d.x, y - d.y) < 5 && !d.handle.dataset.edge) return
+    d.moved = true
     const hint = el(this.plane.ownerDocument, 'div', 'sd-hint')
     try {
       const { cmd, label } = choose(d, x, y)
@@ -145,10 +218,19 @@ export class Gestures {
       if (!r.ok) throw Error(r.reason)
       d.command = cmd
       const primary = area(r.layout, cmd.type === 'split' ? cmd.newId : d.source.id)
-      if (cmd.type === 'resize' || cmd.type === 'swap') {
+      if (cmd.type === 'resize') {
+        this.reflow(r.layout)
+        this.mark(primary.rect, 'resize')
+        this.line(r.layout, primary, cmd.side)
+      } else if (cmd.type === 'swap') {
         for (const b of r.layout.areas)
-          if (JSON.stringify(b.rect) !== JSON.stringify(area(d.layout, b.id).rect)) this.mark(b.rect)
-      } else this.mark(primary.rect)
+          if (JSON.stringify(b.rect) !== JSON.stringify(area(d.layout, b.id).rect))
+            this.mark(b.rect, 'move')
+      } else
+        this.mark(
+          primary.rect,
+          cmd.type === 'split' ? 'split' : cmd.type === 'partialJoin' ? 'join' : 'move',
+        )
       hint.textContent =
         (cmd.type === 'partialJoin' && d.layout.areas.length === r.layout.areas.length
           ? 'Расширить'
@@ -159,20 +241,25 @@ export class Gestures {
         span(primary.rect, 'y')
     } catch (error) {
       hint.textContent = error instanceof Error ? error.message : 'Недопустимая цель'
-      this.mark(atPoint(d.layout, x, y)?.rect ?? d.source.rect, true)
+      if (d.handle.dataset.edge) this.reflow(d.layout)
+      this.mark(atPoint(d.layout, x, y)?.rect ?? d.source.rect, 'move', true)
     }
     this.plane.append(hint)
     const r = this.plane.parentElement!
     hint.style.left = clamp(x + 16, r.scrollLeft, r.scrollLeft + r.clientWidth - hint.offsetWidth) + 'px'
     hint.style.top = clamp(y + 18, r.scrollTop, r.scrollTop + r.clientHeight - hint.offsetHeight) + 'px'
   }
-  cancel() {
+  cancel(rollback = true) {
     const d = this.drag
-    if (!d) return false
+    if (!d) {
+      this.clear()
+      return false
+    }
     this.drag = undefined
     delete d.handle.dataset.drag
     if (this.plane.hasPointerCapture(d.pointer)) this.plane.releasePointerCapture(d.pointer)
     this.clear()
+    if (rollback && d.moved && d.handle.dataset.edge) this.reflow(d.layout)
     return true
   }
 }

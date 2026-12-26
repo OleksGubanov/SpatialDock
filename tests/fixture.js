@@ -2,7 +2,7 @@ import { DockCore, single } from '../dist/core/index.js'
 import { DockRenderer } from '../dist/renderer/index.js'
 import { preset } from '../demo/layouts.js'
 
-// Test-only fixtures. No editor, mock content or registry is bundled into the demo.
+// Test-only fixtures. The demo registers blank views. Stateful textareas are confined to this file.
 const icon = (doc) => {
   const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg')
   svg.setAttribute('viewBox', '0 0 16 16')
