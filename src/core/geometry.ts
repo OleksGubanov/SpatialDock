@@ -159,49 +159,27 @@ export function resized(s: Layout, a: Area, axis: Axis, original: Area['rect'], 
     a.collapsed = { side, ratio: span(original, axis) / size(s, axis), edge }
   }
 }
-export function resize(
-  s: Layout,
-  a: Area,
-  side: Side,
-  value: number,
-  m: Metrics,
-  threshold = m.snap,
-  strip = false,
-) {
+function resizeStrip(s: Layout, a: Area, side: Side, value: number, m: Metrics) {
   const axis = axisOf(side),
     lo = start(axis),
     hi = end(axis)
-  const members = boundary(s, a, side, !strip)
-  ensure(
-    a.rect[side] !== 0 && a.rect[side] !== size(s, axis) && members.size > 1,
-    'Внешняя граница неподвижна',
-  )
+  const members = boundary(s, a, side, false)
+  ensure(a.rect[side] !== 0 && a.rect[side] !== size(s, axis), 'Внешняя граница неподвижна')
   let min = 0,
     max = size(s, axis)
   for (const [b, edge] of members) {
-    if (strip)
-      ensure(
-        !b.collapsed || axisOf(b.collapsed.side) !== axis || b === a,
-        'Сначала разверните соседнюю полосу',
-      )
-    if (strip && b !== a) ensure(edge !== side, 'Граница связана с другим доком')
-    const length = !strip && axisOf(sideOf(b)) === axis ? thickness(b, m) : minimum(b, axis, m)
+    ensure(
+      !b.collapsed || axisOf(b.collapsed.side) !== axis || b === a,
+      'Сначала разверните соседнюю полосу',
+    )
+    if (b !== a) ensure(edge !== side, 'Граница связана с другим доком')
+    const length = minimum(b, axis, m)
     if (edge === hi) min = Math.max(min, b.rect[lo] + length)
     else max = Math.min(max, b.rect[hi] - length)
   }
   ensure(min <= max, 'Недостаточно места для изменения размера')
-  const pos = clamp(
-    threshold > 0 && value > min + threshold && value < max - threshold
-      ? snap(s, axis, value, threshold, a.rect[side])
-      : Math.round(value),
-    min,
-    max,
-  )
-  for (const [b, edge] of members) {
-    const before = { ...b.rect }
-    b.rect[edge] = pos
-    if (!strip) resized(s, b, axis, before, m)
-  }
+  const pos = clamp(Math.round(value), min, max)
+  for (const [b, edge] of members) b.rect[edge] = pos
 }
 export function collapse(s: Layout, a: Area, m: Metrics) {
   ensure(!a.collapsed, 'Док уже свёрнут')
@@ -218,7 +196,7 @@ export function collapse(s: Layout, a: Area, m: Metrics) {
   const ratio = span(a.rect, axis) / size(s, axis)
   if (canGrow && span(a.rect, axis) >= width) {
     a.collapsed = { side, ratio }
-    resize(s, a, edge, a.rect[side] + (edge === end(axis) ? width : -width), m, 0, true)
+    resizeStrip(s, a, edge, a.rect[side] + (edge === end(axis) ? width : -width), m)
     return
   }
   // With no recipient, put a real, independent empty dock in the released space.
@@ -241,7 +219,7 @@ export function restore(s: Layout, a: Area, m: Metrics) {
   delete a.collapsed
   if (s.areas.length === 1) return
   try {
-    resize(s, a, edge, a.rect[fixed] + (edge === end(axis) ? 1 : -1) * ratio * size(s, axis), m, 0, true)
+    resizeStrip(s, a, edge, a.rect[fixed] + (edge === end(axis) ? 1 : -1) * ratio * size(s, axis), m)
   } catch {
     // A second strip or a very small viewport can prevent a local edge move.
     // Refit with the restored minimum, keeping any remaining strips rigid.
@@ -350,4 +328,40 @@ export function remove(s: Layout, a: Area, m: Metrics) {
     return
   }
   throw new Error('Соседи не могут заполнить место этого дока')
+}
+
+// Insert from one side of a continuous cut. All incident rectangles on
+// that side give up the same depth. The other side stays in place.
+export function insertEdge(
+  s: Layout,
+  target: Area,
+  item: Area,
+  side: Side,
+  fraction: number,
+  m: Metrics,
+) {
+  const axis = axisOf(side),
+    along = cross(axis)
+  const members = [...boundary(s, target, side)].filter(([, edge]) => edge === side).map(([a]) => a)
+  const min = (a: Area) => Math.max(minimum(a, axis, m), axisOf(sideOf(a)) === axis ? m.across : 0)
+  const spare = Math.min(
+    ...members.map((a) =>
+      a.collapsed && axisOf(a.collapsed.side) === axis ? 0 : span(a.rect, axis) - min(a),
+    ),
+  )
+  ensure(spare >= min(item), 'Нельзя вставить док на всю длину ребра')
+  const from = target.rect[side]
+  const depth = clamp(
+    Math.round(Math.min(...members.map((a) => span(a.rect, axis))) * fraction),
+    min(item),
+    spare,
+  )
+  const cut = from + (side === start(axis) ? depth : -depth)
+  item.rect = {
+    ...target.rect,
+    [opposite[side]]: cut,
+    [start(along)]: Math.min(...members.map((a) => a.rect[start(along)])),
+    [end(along)]: Math.max(...members.map((a) => a.rect[end(along)])),
+  }
+  for (const a of members) a.rect[side] = cut
 }

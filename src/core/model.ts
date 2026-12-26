@@ -1,5 +1,6 @@
 export const sides = ['left', 'right', 'top', 'bottom'] as const
 export type Side = (typeof sides)[number]
+export type Algorithm = 'proportional' | 'sequential'
 export type Axis = 'x' | 'y'
 export type Rect = Record<Side, number>
 export const localSizes = [

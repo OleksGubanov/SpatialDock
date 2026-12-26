@@ -370,3 +370,22 @@ header:has(#return:not([hidden])) nav {
     display: none;
   }
 }
+@media (max-width: 360px) {
+  .brand {
+    display: none;
+  }
+  .tools {
+    margin-left: auto;
+  }
+  body > header nav button {
+    padding: 0 4px;
+  }
+  body > main,
+  body > header,
+  body > footer {
+    min-width: 0;
+  }
+  #return {
+    max-width: 100%;
+  }
+}

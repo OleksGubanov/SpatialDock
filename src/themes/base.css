@@ -539,3 +539,11 @@
 .sd-style input::placeholder {
   color: var(--sd-muted);
 }
+/* The transparent shoulders and gaps of the notch must not mask an edge.
+   Buttons still win in their own precise hit rectangles. */
+.sd-notch {
+  pointer-events: none;
+}
+.sd-notch:not(.sd-flight) > .sd-controls > button {
+  pointer-events: auto;
+}

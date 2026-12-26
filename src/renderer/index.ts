@@ -8,6 +8,7 @@ import {
   sides,
   span,
   type Area,
+  type Algorithm,
   type Command,
   type Guard,
   type Layout,
@@ -38,6 +39,7 @@ import {
 export type { PaletteSection } from './controls.js'
 export type { Content, Palette }
 export interface Options {
+  algorithm?: Algorithm
   showCollapse?: boolean
   appearance?: Appearance
   cancelKey?: string
@@ -121,6 +123,7 @@ export class DockRenderer {
       registry: new Map(options.contents?.map((item) => [item.id, item])),
     }
     if (transfer) this.cache.set(transfer.id, transfer.slots)
+    if (options.algorithm) core.setAlgorithm(options.algorithm)
     this.selected = core.layout.areas[0].id
     this.events = new win.AbortController()
     const signal = this.events.signal
@@ -201,6 +204,12 @@ export class DockRenderer {
     for (const r of this.windows.values()) r.setAppearance(config)
     for (const v of this.views.values()) v.child?.setAppearance(config)
     this.render()
+  }
+  setAlgorithm(value: Algorithm) {
+    this.core.setAlgorithm(value)
+    this.options = { ...this.options, algorithm: value }
+    for (const r of this.windows.values()) r.setAlgorithm(value)
+    for (const v of this.views.values()) v.child?.setAlgorithm(value)
   }
   setShowCollapse(show: boolean) {
     this.options = { ...this.options, showCollapse: show }
@@ -369,7 +378,13 @@ export class DockRenderer {
     const child = new DockRenderer(
       d.body,
       childCore,
-      { ...this.options, theme: this.theme, onActive: undefined, onMode: undefined },
+      {
+        ...this.options,
+        algorithm: this.core.algorithm,
+        theme: this.theme,
+        onActive: undefined,
+        onMode: undefined,
+      },
       move ? { id: a.id, slots } : undefined,
     )
     this.windows.set(win, child)
@@ -437,6 +452,7 @@ export class DockRenderer {
         const core = new DockCore(a.child)
         v.child = new DockRenderer(nest, core, {
           ...this.options,
+          algorithm: this.core.algorithm,
           theme: this.theme,
           onMode: undefined,
           onActive: undefined,

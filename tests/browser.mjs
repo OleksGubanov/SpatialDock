@@ -1,3 +1,4 @@
+import { edges } from './edges.mjs'
 import { scale } from './scale.mjs'
 import { invalidDrop, transactions, stripGestures } from './transaction.mjs'
 import { globalStyles, themeControls } from './appearance.mjs'
@@ -231,6 +232,7 @@ try {
   console.log('SD-09–11, CH-01,09,10,12 themes, focus, restore, persistence, independent settings')
   await picker(p, panel, action, shot)
   await themeControls(p, panel, action, shot)
+  await edges(p, panel, layout, begin, shot)
   const js = await build({
     entryPoints: ['tests/fixture.js'],
     bundle: true,

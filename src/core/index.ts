@@ -1,4 +1,5 @@
-import { collapse, cut, fit, join, remove, resize, restore, snap } from './geometry.js'
+import { compress } from './pressure.js'
+import { collapse, cut, fit, join, remove, insertEdge, restore, snap } from './geometry.js'
 import {
   area,
   axisOf,
@@ -12,6 +13,7 @@ import {
   start,
   validate,
   type Area,
+  type Algorithm,
   type Control,
   type Layout,
   type Metrics,
@@ -25,7 +27,14 @@ export type Command =
   | { type: 'split'; id: string; side: Side; at?: number; newId: string; content?: string | null }
   | { type: 'join' | 'partialJoin' | 'swap'; id: string; target: string }
   | { type: 'resize' | 'snap'; id: string; side: Side; at: number; threshold?: number }
-  | { type: 'dock' | 'move'; id: string; target: string; side: Side; fraction?: number }
+  | {
+      type: 'dock' | 'move'
+      id: string
+      target: string
+      side: Side
+      fraction?: number
+      scope?: 'area' | 'edge'
+    }
   | { type: 'close' | 'detach'; id: string; replacement: string }
   | { type: 'attach'; id: string; item: Area; side: Side; replace?: boolean }
   | { type: 'collapse' | 'restore' | 'maximize' | 'focus'; id: string }
@@ -39,7 +48,7 @@ export type Result = { ok: true; layout: Layout; mode: Mode | null } | { ok: fal
 export type Guard = (removed: Area[], action: Command | 'import') => boolean | void
 type Transition = { layout: Layout; mode: Mode | null }
 const viewCommands = ['replaceContentReference', 'pin', 'control']
-function change(s: Layout, cmd: Command, m: Metrics) {
+function change(s: Layout, cmd: Command, m: Metrics, algorithm: Algorithm) {
   ensure('id' in cmd, 'Нужен ID дока')
   const a = area(s, cmd.id)
   if ('side' in cmd) ensure(sides.includes(cmd.side), 'Неизвестная сторона')
@@ -94,13 +103,15 @@ function change(s: Layout, cmd: Command, m: Metrics) {
       const axis = axisOf(cmd.side),
         k = cmd.fraction ?? 0.5
       ensure(k > 0 && k < 1, 'Доля должна быть между нулём и единицей')
-      cut(
-        b,
-        a,
-        cmd.side,
-        b.rect[cmd.side] + (cmd.side === start(axis) ? 1 : -1) * span(b.rect, axis) * k,
-        m,
-      )
+      if (cmd.scope === 'edge') insertEdge(s, b, a, cmd.side, k, m)
+      else
+        cut(
+          b,
+          a,
+          cmd.side,
+          b.rect[cmd.side] + (cmd.side === start(axis) ? 1 : -1) * span(b.rect, axis) * k,
+          m,
+        )
       s.areas.push(a)
       break
     }
@@ -153,7 +164,7 @@ function change(s: Layout, cmd: Command, m: Metrics) {
     }
     case 'snap':
     case 'resize':
-      resize(s, a, cmd.side, cmd.at, m, cmd.threshold)
+      compress(s, a, cmd.side, cmd.at, m, algorithm, cmd.threshold)
       break
     case 'collapse':
       collapse(s, a, m)
@@ -212,7 +223,21 @@ export class DockCore {
   private listeners = new Set<() => void>()
   private guards = new Set<Guard>()
   private changing = false
-  constructor(initial: Layout, metrics: Partial<Metrics> = {}) {
+  private strategy: Algorithm = 'proportional'
+  get algorithm() {
+    return this.strategy
+  }
+  setAlgorithm(value: Algorithm) {
+    ensure(value === 'proportional' || value === 'sequential', 'Неизвестный алгоритм сжатия')
+    if (value === this.strategy) return
+    this.strategy = value
+    this.notify()
+  }
+  constructor(
+    initial: Layout,
+    { algorithm = 'proportional', ...metrics }: Partial<Metrics> & { algorithm?: Algorithm } = {},
+  ) {
+    this.setAlgorithm(algorithm)
     validate(initial)
     this.metrics = { ...defaults, ...metrics }
     this.w = initial.width
@@ -291,7 +316,7 @@ export class DockCore {
       ensure(next, 'Нет действия для отмены или повтора')
       return { layout: fit(next, this.w, this.h, this.metrics), mode: null }
     }
-    change(layout, cmd, this.metrics)
+    change(layout, cmd, this.metrics, this.strategy)
     validate(layout, this.metrics)
     return { layout, mode: this.mode }
   }

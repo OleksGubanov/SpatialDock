@@ -16,6 +16,11 @@
   <button id="return" hidden>Вернуть раскладку</button>
   <nav aria-label="Рабочие пространства"></nav>
   <div class="tools">
+    <select id="algorithm" aria-label="Алгоритм сжатия" title="Алгоритм сжатия">
+      <option value="proportional">Proportional</option>
+      <option value="sequential">Sequential</option>
+    </select>
+    <span class="rule"></span>
     <button id="undo" title="Отменить (Ctrl+Z)" aria-label="Отменить"><svg viewBox="0 0 20 20"><path d="M3 8h9a5 5 0 0 1 0 10M8 3 3 8l5 5"/></svg></button>
     <button id="redo" title="Повторить (Ctrl+Shift+Z)" aria-label="Повторить"><svg viewBox="0 0 20 20"><path d="M17 8H8a5 5 0 0 0 0 10m4-15 5 5-5 5"/></svg></button>
     <button id="reset" aria-label="Сбросить раскладку" title="Сбросить раскладку"><svg viewBox="0 0 20 20"><path d="M3 9a7 7 0 1 1 1.5 6M3 3v6h6"/></svg></button>

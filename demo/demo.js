@@ -10,6 +10,7 @@ const shapes = [
   'M10 2v16m0-8h8',
   'M10 2v16M2 10h16',
   'M12.5 2v10.5H18M2 7.5h10.5M7.5 7.5V18M7.5 12.5h5',
+  'M6 2v16M10 2v16M14 2v16',
 ]
 const stores = new Map()
 const get = (k) => {
@@ -33,6 +34,7 @@ try {
   saved = null
 }
 const prefs = {
+  algorithm: saved?.algorithm === 'sequential' ? 'sequential' : 'proportional',
   showCollapse: saved?.showCollapse ?? false,
   appearance: saved?.appearance ?? { sizes: {}, effects: {} },
 }
@@ -41,6 +43,12 @@ function apply() {
     renderer.setAppearance(prefs.appearance)
     renderer.setShowCollapse(prefs.showCollapse)
   }
+  save('preferences', JSON.stringify(prefs))
+}
+$('#algorithm').value = prefs.algorithm
+$('#algorithm').onchange = () => {
+  prefs.algorithm = $('#algorithm').value
+  for (const { renderer } of stores.values()) renderer.setAlgorithm(prefs.algorithm)
   save('preferences', JSON.stringify(prefs))
 }
 let name = names.includes(get('active')) ? get('active') : names[0]
@@ -113,7 +121,9 @@ function update() {
     ? 'Нажмите Esc или кнопку возврата, чтобы выйти'
     : core.layout.areas.length === 1
       ? 'Потяните уголок внутрь, чтобы разделить док'
-      : 'Уголок — разделить или объединить  ·  Захват — переставить  ·  Граница — изменить размер'
+      : name === 'Chain'
+        ? 'Потяните первую границу вправо. Смените способ сжатия и сравните результат.'
+        : 'Уголок — разделить или объединить  ·  Захват — переставить  ·  Граница — изменить размер'
   if (core.mode) toggle(false)
   fields()
 }

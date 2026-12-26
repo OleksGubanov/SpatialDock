@@ -8,6 +8,7 @@ import {
   end,
   clamp,
   span,
+  sides,
   type Area,
   type Command,
   type DockCore,
@@ -73,6 +74,17 @@ function choose(d: Drag, x: number, y: number): { cmd: Command; label: string } 
     return { cmd: { type: 'partialJoin', id, target: b.id }, label: 'Объединить' }
   }
   if (a === b) throw Error('Перенесите в другой док')
+  // Compare physical distances first. On small targets keep a normal
+  // insertion band and a central exchange zone even beside a long edge.
+  const near = sides
+    .map((side) => ({ side, distance: Math.abs(b.rect[side] - (axisOf(side) === 'x' ? x : y)) }))
+    .filter((e) => e.distance < Math.min(16, 0.13 * span(b.rect, axisOf(e.side))))
+    .sort((p, q) => p.distance - q.distance)[0]
+  if (near)
+    return {
+      cmd: { type: 'dock', scope: 'edge', side: near.side, id, target: b.id, fraction: 1 / 3 },
+      label: 'Вдоль ребра',
+    }
   const u = (x - b.rect.left) / span(b.rect, 'x'),
     v = (y - b.rect.top) / span(b.rect, 'y')
   const nearest = Math.min(u, v, 1 - u, 1 - v)
