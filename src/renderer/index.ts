@@ -28,6 +28,7 @@ import {
 import { Gestures, makeId } from './gestures.js'
 import { Popup } from './popup.js'
 import { type IconFactory, type IconName } from '../themes/index.js'
+export type { PaletteSection } from './controls.js'
 export type { Content, Palette }
 export interface Options {
   theme?: 'light' | 'dark'
@@ -84,6 +85,7 @@ export class DockRenderer {
   private readonly windows = new Map<Window, DockRenderer>()
   private readonly inert: HTMLElement[] = []
   private popup?: Popup
+  private fitting = false
   private exit?: HTMLButtonElement
   private toast?: HTMLElement
   private timer?: number
@@ -175,7 +177,12 @@ export class DockRenderer {
   refresh() {
     if (this.destroyed || !this.root.clientWidth || !this.root.clientHeight) return
     const { along, across, strip } = measure(this.root)
-    this.core.viewport(this.root.clientWidth, this.root.clientHeight, { along, across, strip })
+    this.fitting = true
+    try {
+      this.core.viewport(this.root.clientWidth, this.root.clientHeight, { along, across, strip })
+    } finally {
+      this.fitting = false
+    }
   }
   private emit(name: string, detail: object) {
     this.root.dispatchEvent(
@@ -482,7 +489,7 @@ export class DockRenderer {
   }
   private render() {
     this.gestures.cancel()
-    this.popup?.close(false)
+    if (!this.fitting) this.popup?.close(false)
     const active = this.c.doc.activeElement as HTMLElement | null
     const action =
       active?.closest('.sd-root') === this.root && active.matches('.sd-controls > button,.sd-exit')
@@ -504,6 +511,7 @@ export class DockRenderer {
     if (!s.areas.some((a) => a.id === this.selected)) this.selected = s.areas[0].id
     if (mode) this.selected = mode.id
     for (const a of s.areas) this.draw(a, s, mode, m)
+    this.popup?.reanchor(this.views.get(this.selected)?.frame)
     if (action && mode?.kind !== 'focus') {
       const buttons = this.views
         .get(this.selected)

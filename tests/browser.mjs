@@ -1,3 +1,4 @@
+import { picker } from './picker.mjs'
 import { chromium } from 'playwright'
 import { build } from 'esbuild'
 import { mkdir, readFile } from 'node:fs/promises'
@@ -214,6 +215,7 @@ try {
   assert.equal(await panels().count(), 5)
   assert.equal(await p.locator('main .sd-content > *').count(), 0)
   console.log('SD-09–11, CH-01,09,10,12 themes, focus, restore, persistence, independent settings')
+  await picker(p, panel, action, shot)
   const js = await build({
     entryPoints: ['tests/fixture.js'],
     bundle: true,

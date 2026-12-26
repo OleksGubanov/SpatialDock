@@ -1,3 +1,4 @@
+import { contents, palette } from './contents.js'
 import { DockCore, area } from '../dist/core/index.js'
 import { DockRenderer } from '../dist/renderer/index.js'
 import { names, preset } from './layouts.js'
@@ -113,7 +114,7 @@ function switchTo(key) {
     const core = new DockCore(preset(key))
     const json = get(key)
     if (json) core.load(json)
-    const renderer = new DockRenderer(container, core, { theme, onActive: fields })
+    const renderer = new DockRenderer(container, core, { theme, contents, palette, onActive: fields })
     stores.set(key, { container, core, renderer })
     core.subscribe(() => {
       save(key, core.serialize())

@@ -9,7 +9,20 @@ export interface Content {
   create: (ctx: { doc: Document; areaId: string; instanceId: string }) => HTMLElement
   dispose?: (node: HTMLElement) => void
 }
+export interface PaletteSection {
+  category: string
+  row?: number
+  column?: number
+  rowSpan?: number
+  columnSpan?: number
+  weight?: number
+  minWidth?: number
+  preferredWidth?: number
+  order?: number
+  display?: 'icon' | 'text' | 'both'
+}
 export interface Palette {
+  sections?: readonly PaletteSection[]
   display?: 'icon' | 'text' | 'both'
   layout?: 'list' | 'columns' | 'auto'
   categories?: boolean

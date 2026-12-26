@@ -1,3 +1,4 @@
+import { sections } from './sections.js'
 import { type Area, type Mode } from '../core/index.js'
 import { type IconName } from '../themes/index.js'
 import { button, el, px, type Context } from './controls.js'
@@ -61,6 +62,15 @@ export class Popup {
     this.done()
     if (restore) this.anchor.focus({ preventScroll: true })
   }
+  reanchor(frame?: HTMLElement) {
+    const button = frame?.querySelector<HTMLElement>(
+      ':scope > .sd-notch [data-action="' + this.anchor.dataset.action + '"]',
+    )
+    if (!button) return this.close(false)
+    this.anchor = button
+    button.setAttribute('aria-expanded', 'true')
+    this.position()
+  }
   private position() {
     const win = this.c.doc.defaultView!,
       r = this.anchor.getBoundingClientRect()
@@ -89,7 +99,27 @@ export class Popup {
       items[idx].parentElement?.querySelector<HTMLButtonElement>('[data-action=pin]')?.click()
       return
     }
+    if (idx === -1 && this.c.doc.activeElement?.tagName !== 'INPUT') return
     if (!items.length || (idx === -1 && !['ArrowUp', 'ArrowDown'].includes(e.key))) return
+    if (idx >= 0 && e.key.startsWith('Arrow') && this.node.querySelector('.sd-sections')) {
+      const origin = items[idx].getBoundingClientRect()
+      const dx = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+      const dy = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
+      const distance = (item: HTMLElement) => {
+        const r = item.getBoundingClientRect()
+        const x = r.left - origin.left + (r.width - origin.width) / 2,
+          y = r.top - origin.top
+        const forward = x * dx + y * dy
+        return forward <= 0 ? Infinity : forward + 3 * Math.abs(x * dy - y * dx)
+      }
+      const next = items
+        .filter((b) => Number.isFinite(distance(b)))
+        .sort((a, b) => distance(a) - distance(b))[0]
+      e.preventDefault()
+      e.stopPropagation()
+      ;(next ?? items[(idx + dx + dy + items.length) % items.length]).focus()
+      return
+    }
     const columns = Math.max(1, items.filter((b) => b.offsetTop === items[0].offsetTop).length)
     const next: Record<string, number> = {
       ArrowDown: idx === -1 ? 0 : idx + columns,
@@ -134,7 +164,8 @@ export class Popup {
   }
   private palette(onlyPins: boolean) {
     const { doc, registry, palette: p } = this.c
-    const width = p.width ?? (onlyPins ? 290 : 450)
+    const custom = !onlyPins && p.categories !== false && !!p.sections?.length
+    const width = onlyPins ? 290 : (p.width ?? (custom ? 730 : 450))
     this.node.style.width = px(width)
     if (p.iconSize) this.node.style.setProperty('--sd-icon-size', px(p.iconSize))
     const search = el(doc, 'input', '')
@@ -169,16 +200,21 @@ export class Popup {
         groups.get(category)!.push(item)
       }
       if (!groups.size) grid.append(el(doc, 'div', 'sd-group', 'Ничего не найдено'))
-      for (const [category, entries] of groups) {
-        if (category) grid.append(el(doc, 'div', 'sd-group', category))
+      const listNames = [...groups.keys()]
+      const panels = custom
+        ? sections(this.c, grid, listNames, !!search.value.trim())
+        : listNames.map((name) => ({ node: grid, name, display: p.display }))
+      for (const { name: category, node, display } of panels) {
+        const entries = groups.get(category)!
+        if (category) node.append(el(doc, 'div', 'sd-group', category))
         for (const item of entries) {
           const wrap = el(doc, 'div', 'sd-entry')
           const b = button(this.c, 'select', item.name, 'empty', item.icon)
           b.className = 'sd-item'
           b.dataset.content = item.id
           if (p.padding !== undefined) b.style.padding = px(p.padding)
-          if (p.display === 'text') b.replaceChildren()
-          if (p.display !== 'icon') b.append(el(doc, 'span', '', item.name))
+          if (display === 'text') b.replaceChildren()
+          if (display !== 'icon') b.append(el(doc, 'span', '', item.name))
           b.setAttribute('aria-current', String(this.a.content === item.id))
           b.onclick = () => {
             this.close()
@@ -202,11 +238,12 @@ export class Popup {
           }
           pin.onclick = toggle
           wrap.append(b, pin)
-          grid.append(wrap)
+          node.append(wrap)
         }
       }
       this.position()
     }
+    if (custom) doc.defaultView!.addEventListener('resize', draw, { signal: this.events.signal })
     search.oninput = draw
     draw()
   }

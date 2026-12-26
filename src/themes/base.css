@@ -384,3 +384,30 @@
 .sd-root::backdrop {
   background: var(--sd-background);
 }
+.sd-sections {
+  gap: 8px;
+  align-items: stretch;
+  padding: 3px;
+}
+.sd-section {
+  min-width: 0;
+  box-sizing: border-box;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--sd-notch) 40%, transparent);
+  padding: 4px;
+}
+.sd-section > .sd-group {
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  padding: 6px 8px 8px;
+}
+.sd-section > .sd-entry {
+  gap: 3px;
+}
+.sd-section > .sd-entry > .sd-item {
+  min-height: 30px;
+}
+.sd-section .sd-item > span:not(.sd-icon) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
