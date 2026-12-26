@@ -2,7 +2,27 @@ export const sides = ['left', 'right', 'top', 'bottom'] as const
 export type Side = (typeof sides)[number]
 export type Axis = 'x' | 'y'
 export type Rect = Record<Side, number>
+export const localSizes = [
+  'radius',
+  'border',
+  'corner',
+  'cornerHit',
+  'notchDepth',
+  'notchRadius',
+  'strip',
+] as const
+export type LocalStyle = Partial<Record<(typeof localSizes)[number], number>>
+const localBounds: Record<keyof LocalStyle, [number, number]> = {
+  radius: [0, 18],
+  border: [0, 5],
+  corner: [4, 18],
+  cornerHit: [10, 30],
+  notchDepth: [26, 64],
+  notchRadius: [0, 20],
+  strip: [26, 120],
+}
 export interface Control {
+  style?: LocalStyle
   side: Side
   align: 'start' | 'center' | 'end'
   order: 'forward' | 'reverse'
@@ -17,7 +37,7 @@ export interface Area {
   control: Control
   content: string | null
   pins: string[]
-  collapsed?: { side: Side; ratio: number }
+  collapsed?: { side: Side; ratio: number; edge?: Side }
   child?: Layout
 }
 export interface Layout {
@@ -31,6 +51,11 @@ export interface Metrics {
   across: number
   strip: number
   snap: number
+  gap?: number
+  depth?: number
+  cornerSize?: number
+  cornerHit?: number
+  radius?: number
 }
 export const defaults: Metrics = { along: 204, across: 64, strip: 36, snap: 7 }
 export const defaultControl: Control = {
@@ -57,10 +82,25 @@ export const span = (r: Rect, axis: Axis) => r[end(axis)] - r[start(axis)]
 export const size = (s: Layout, axis: Axis) => (axis === 'x' ? s.width : s.height)
 export const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 export const sideOf = (a: Area) => a.collapsed?.side ?? a.control.side
-export const thickness = (a: Area, m: Metrics) => Math.max(m.strip, a.control.thickness)
+export function thickness(a: Area, m: Metrics) {
+  const { style, thickness } = a.control
+  const desired = style?.strip ?? (thickness === defaultControl.thickness ? m.strip : thickness)
+  return Math.max(desired, (style?.notchDepth ?? m.depth ?? 0) + (m.gap ?? 0))
+}
+function along(a: Area, m: Metrics) {
+  const style = a.control.style
+  if (!style) return m.along
+  const gap = Math.ceil((m.gap ?? 4) / 2)
+  const corner = m.cornerSize ?? 9,
+    hit = m.cornerHit ?? 15,
+    radius = m.radius ?? 10
+  const delta =
+    Math.max((style.corner ?? corner) + gap, style.cornerHit ?? hit) - Math.max(corner + gap, hit)
+  return Math.max(1, m.along + 2 * (delta + (style.notchRadius ?? radius) - radius))
+}
 export const minimum = (a: Area, axis: Axis, m: Metrics) => {
-  if (axisOf(sideOf(a)) !== axis) return m.along
-  return a.collapsed ? thickness(a, m) : m.across
+  if (axisOf(sideOf(a)) !== axis) return along(a, m)
+  return thickness(a, m) + (a.collapsed ? 0 : 1)
 }
 export function ensure(test: unknown, message: string): asserts test {
   if (!test) throw new Error(message)
@@ -71,7 +111,13 @@ export function area(s: Layout, id: string) {
   return found
 }
 export function empty(id: string, rect: Rect, control: Partial<Control> = {}): Area {
-  return { id, rect, content: null, pins: [], control: { ...defaultControl, ...control } }
+  return {
+    id,
+    rect,
+    content: null,
+    pins: [],
+    control: { ...defaultControl, ...structuredClone(control) },
+  }
 }
 export function single(width = 1200, height = 800, id = 'A'): Layout {
   return {
@@ -117,7 +163,18 @@ export function validate(s: Layout, m?: Metrics, seen = new Set<Layout>(), depth
         ['forward', 'reverse'].includes(c.order) &&
         ['icon', 'text', 'both'].includes(c.display) &&
         ['rotated', 'clockwise', 'counterclockwise', 'horizontal', 'icon'].includes(c.vertical) &&
-        positive(c.thickness),
+        positive(c.thickness) &&
+        (c.style === undefined ||
+          (c.style &&
+            typeof c.style === 'object' &&
+            !Array.isArray(c.style) &&
+            Object.entries(c.style).every(
+              ([key, value]) =>
+                localSizes.includes(key as (typeof localSizes)[number]) &&
+                Number.isSafeInteger(value) &&
+                value >= localBounds[key as keyof LocalStyle][0] &&
+                value <= localBounds[key as keyof LocalStyle][1],
+            ))),
       'Повреждены настройки дока',
     )
     ensure(
@@ -131,6 +188,9 @@ export function validate(s: Layout, m?: Metrics, seen = new Set<Layout>(), depth
       ensure(
         a.collapsed &&
           sides.includes(a.collapsed.side) &&
+          (a.collapsed.edge === undefined ||
+            (sides.includes(a.collapsed.edge) &&
+              axisOf(a.collapsed.edge) === axisOf(a.collapsed.side))) &&
           Number.isFinite(a.collapsed.ratio) &&
           a.collapsed.ratio > 0 &&
           a.collapsed.ratio <= 1,

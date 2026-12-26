@@ -174,7 +174,8 @@ function change(s: Layout, cmd: Command, m: Metrics) {
           (!('side' in cmd.patch) && !('stripSide' in cmd.patch) && !('thickness' in cmd.patch)),
         'Сначала разверните док для смены стороны или толщины',
       )
-      Object.assign(a.control, cmd.patch)
+      Object.assign(a.control, structuredClone(cmd.patch))
+      Object.assign(s, fit(s, s.width, s.height, m))
       break
     }
     case 'nest':
@@ -184,6 +185,20 @@ function change(s: Layout, cmd: Command, m: Metrics) {
     default:
       throw new Error('Неизвестная операция')
   }
+}
+
+function migrate(initial: Layout, metrics: Metrics): Layout {
+  const s = structuredClone(initial)
+  for (const { id } of s.areas) {
+    const a = area(s, id)
+    if (a.child) a.child = migrate(a.child, metrics)
+    if (a.collapsed && a.collapsed.side !== a.control.side) {
+      // Version 1 allowed a second, unrelated strip side. Reopen that
+      // presentation once; the original controller and references survive.
+      restore(s, a, metrics)
+    }
+  }
+  return s
 }
 
 export class DockCore {
@@ -202,7 +217,7 @@ export class DockCore {
     this.metrics = { ...defaults, ...metrics }
     this.w = initial.width
     this.h = initial.height
-    this.source = fit(initial, this.w, this.h, this.metrics)
+    this.source = fit(migrate(initial, this.metrics), this.w, this.h, this.metrics)
   }
   get layout() {
     return fit(this.source, this.w, this.h, this.metrics)
@@ -280,6 +295,21 @@ export class DockCore {
     validate(layout, this.metrics)
     return { layout, mode: this.mode }
   }
+  // Return a disposable snapshot, using exactly the same removal routine as
+  // move/dock. No guard, subscriber, history entry or host lifecycle callback.
+  previewExtraction(id: string): Result {
+    try {
+      ensure(!this.active, 'Выйдите из временного режима')
+      const layout = this.layout,
+        source = area(layout, id)
+      ensure(!source.collapsed, 'Сначала разверните док')
+      remove(layout, source, this.metrics)
+      validate(layout, this.metrics)
+      return { ok: true, layout, mode: null }
+    } catch (e) {
+      return { ok: false, reason: e instanceof Error ? e.message : String(e) }
+    }
+  }
   preview(cmd: Command): Result {
     try {
       return { ok: true, ...this.plan(cmd) }
@@ -332,8 +362,9 @@ export class DockCore {
   load(json: string): Result {
     return this.transaction(() => {
       ensure(!this.active, 'Выйдите из временного режима')
-      const parsed = JSON.parse(json) as Layout
-      validate(parsed)
+      const input = JSON.parse(json) as Layout
+      validate(input)
+      const parsed = migrate(input, this.metrics)
       fit(parsed, this.w, this.h, this.metrics)
       this.allow(parsed, 'import')
       this.source = parsed

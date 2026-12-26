@@ -66,7 +66,7 @@ test('SD-03 mirrored partial joins keep all IDs and content, full merge honours 
 test('SD-04 isolated segments, connected T edges, snap, dock, move, swap, non-slicing removal', () => {
   const c = engine('Grid')
   let s = ok(c, { type: 'resize', id: 'A', side: 'right', at: 300 })
-  assert.equal(area(s, 'C').rect.right, 600)
+  assert.equal(area(s, 'C').rect.right, 300) // D202, the cross is continuous
   s = ok(c, { type: 'snap', id: 'A', side: 'right', at: 604 })
   assert.equal(area(s, 'A').rect.right, 600)
   const t = engine('T-junction')
@@ -230,8 +230,11 @@ test('SD-03 partial joining from the long side and across offset cuts', () => {
   let s = ok(c, { type: 'partialJoin', id: 'A', target: 'B' })
   assert.equal(s.areas.length, 2)
   assert.equal(area(s, 'C').rect.left, 0)
-  const d = engine('Grid')
-  ok(d, { type: 'resize', id: 'A', side: 'bottom', at: 310 })
+  // Keep the offset-join fixture. A continuous Grid edge can no longer
+  // create a staggered cut by dragging only half of that edge.
+  const offset=preset('Grid')
+  area(offset,'A').rect.bottom=area(offset,'C').rect.top=310
+  const d=new DockCore(offset)
   s = ok(d, { type: 'partialJoin', id: 'C', target: 'B' })
   assert.equal(s.areas.length, 4)
   assert.deepEqual(area(s, 'C').rect, { left: 0, top: 310, right: 1200, bottom: 420 })

@@ -20,8 +20,14 @@ export async function globalStyles(p, use, exec, begin, shot) {
   assert.equal(await popup.getByRole('menuitem').count(), 9)
   await popup.locator('[name=side]').selectOption('left')
   await popup.locator('[name=order]').selectOption('reverse')
+  await popup.locator('summary').click()
+  await popup.locator('[name=radius]').fill('14')
+  await popup.locator('[name=border]').fill('3')
   await popup.locator('[data-action=applyControl]').click()
   assert.deepEqual(await actions(), ['menu', 'selector', 'grip'])
+  const radius = (loc) => loc.locator('.sd-frame').evaluate((n) => getComputedStyle(n).borderRadius)
+  assert.equal(await radius(first), '14px')
+  assert.equal(await radius(panel('B')), '3px')
   assert.equal(await first.locator('.sd-notch').getAttribute('data-side'), 'left')
   assert.equal(await panel('B').locator('.sd-notch').getAttribute('data-side'), 'top')
   await menu()
@@ -47,6 +53,7 @@ export async function globalStyles(p, use, exec, begin, shot) {
   await menu()
   await popup.locator('[data-action=resetControl]').click()
   assert.equal(await first.locator('.sd-notch').getAttribute('data-side'), 'top')
+  assert.equal(await radius(first), '12px')
   const sizes = await first.evaluate((n) => {
     const frame = n.querySelector('.sd-frame')
     return [

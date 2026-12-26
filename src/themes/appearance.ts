@@ -1,4 +1,4 @@
-export const operations = ['resize', 'move', 'split', 'join'] as const
+export const operations = ['resize', 'move', 'split', 'join', 'invalid'] as const
 export type Operation = (typeof operations)[number]
 export type RGBA = readonly [number, number, number, number]
 export interface Effect {
@@ -25,7 +25,14 @@ export interface Appearance {
   effects?: Partial<Record<Operation, Partial<Effect>>>
 }
 export function defaultEffect(key: Operation, theme: 'light' | 'dark'): Effect {
-  const rgb = theme === 'dark' ? ([128, 178, 255] as const) : ([36, 110, 222] as const)
+  const rgb =
+    key === 'invalid'
+      ? theme === 'dark'
+        ? ([255, 147, 154] as const)
+        : ([187, 50, 55] as const)
+      : theme === 'dark'
+        ? ([128, 178, 255] as const)
+        : ([36, 110, 222] as const)
   return {
     outline: true,
     fill: key !== 'resize',
@@ -53,6 +60,7 @@ export function appearanceRules(config: Appearance) {
   for (const op of operations) {
     const effect = config.effects?.[op]
     const prefix = '--sd-' + op + '-'
+    const accent = op === 'invalid' ? '--sd-invalid-color' : '--sd-preview-color'
     rules.set(
       prefix + 'stroke',
       effect?.strokeWidth === undefined ? '' : limit(effect.strokeWidth, 1, 12) + 'px',
@@ -70,7 +78,7 @@ export function appearanceRules(config: Appearance) {
           : effect?.fillColor
             ? color(effect.fillColor)
             : effect?.fill === true
-              ? 'color-mix(in srgb, var(--sd-preview-color) 12%, transparent)'
+              ? 'color-mix(in srgb, var(' + accent + ') 12%, transparent)'
               : '',
     )
   }

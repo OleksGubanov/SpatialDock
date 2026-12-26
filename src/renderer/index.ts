@@ -3,6 +3,7 @@ import {
   DockCore,
   empty,
   horizontal,
+  localSizes,
   single,
   sides,
   span,
@@ -27,7 +28,13 @@ import {
 } from './controls.js'
 import { Gestures, makeId } from './gestures.js'
 import { Popup } from './popup.js'
-import { appearanceRules, type Appearance, type IconFactory, type IconName } from '../themes/index.js'
+import {
+  appearanceRules,
+  sizes,
+  type Appearance,
+  type IconFactory,
+  type IconName,
+} from '../themes/index.js'
 export type { PaletteSection } from './controls.js'
 export type { Content, Palette }
 export interface Options {
@@ -107,7 +114,7 @@ export class DockRenderer {
       win = doc.defaultView!
     this.c = {
       doc,
-      showCollapse: options.showCollapse ?? true,
+      showCollapse: options.showCollapse ?? false,
       theme: options.theme ?? 'dark',
       icons: options.icons ?? {},
       palette: options.palette ?? {},
@@ -128,7 +135,7 @@ export class DockRenderer {
       core,
       (cmd) => this.run(cmd),
       signal,
-      (s) => this.reflow(s),
+      (s, id) => this.reflow(s, id),
       () => this.options.cancelKey ?? 'Escape',
     )
     this.root.addEventListener('click', (e) => this.click(e), { signal })
@@ -212,11 +219,22 @@ export class DockRenderer {
   }
   refresh() {
     if (this.destroyed || !this.root.clientWidth || !this.root.clientHeight) return
-    const { along, across, strip, corner } = measure(this.root)
+    const { along, across, strip, corner, cornerSize, cornerHit, gap, depth, radius } = measure(
+      this.root,
+    )
     this.root.style.setProperty('--sd-effective-corner', px(corner))
     this.fitting = true
     try {
-      this.core.viewport(this.root.clientWidth, this.root.clientHeight, { along, across, strip })
+      this.core.viewport(this.root.clientWidth, this.root.clientHeight, {
+        along,
+        across,
+        strip,
+        cornerSize,
+        cornerHit,
+        gap,
+        depth,
+        radius,
+      })
     } finally {
       this.fitting = false
     }
@@ -440,13 +458,33 @@ export class DockRenderer {
       v.nest = undefined
     }
   }
-  private reflow(s: Layout) {
+  private reflow(s: Layout, moving?: string) {
+    for (const [id, v] of this.views) {
+      if (id === moving)
+        v.wrapper.dataset.flight = s.areas.some((a) => a.id === id) ? 'inserted' : 'away'
+      else delete v.wrapper.dataset.flight
+    }
     const m = measure(this.root)
     for (const a of s.areas) if (this.views.has(a.id)) this.draw(a, s, null, m, true)
   }
   private draw(a: Area, s: Layout, mode: Mode | null, m: Sizing, preview = false) {
     const v = this.views.get(a.id) ?? this.create(a)
     const { wrapper, frame, host } = v
+    if (a.control.style || wrapper.dataset.custom) {
+      for (const key of localSizes) {
+        const value = a.control.style?.[key]
+        wrapper.style.setProperty('--sd-' + sizes[key][0], value === undefined ? '' : px(value))
+      }
+      if (a.control.style) {
+        wrapper.dataset.custom = 'true'
+        m = measure(wrapper)
+        wrapper.style.setProperty('--sd-effective-corner', px(m.corner))
+      } else {
+        delete wrapper.dataset.custom
+        wrapper.style.removeProperty('--sd-effective-corner')
+      }
+    }
+    if (!preview) delete wrapper.dataset.flight
     const focus = mode?.kind === 'focus'
     const folded = !!a.collapsed && !mode
     wrapper.hidden = !!mode && mode.id !== a.id

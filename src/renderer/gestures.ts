@@ -15,11 +15,15 @@ import {
   type Rect,
   type Side,
 } from '../core/index.js'
+import { FlyingControl } from './flight.js'
 import { box, el, px } from './controls.js'
 
 import type { Operation } from '../themes/index.js'
 
 interface Drag {
+  invalid?: string
+  flight?: FlyingControl
+  extracted?: Layout
   moved?: boolean
   pointer: number
   source: Area
@@ -49,7 +53,7 @@ function choose(d: Drag, x: number, y: number): { cmd: Command; label: string } 
       label: 'Размер',
     }
   }
-  const b = atPoint(layout, x, y)
+  const b = atPoint(d.extracted ?? layout, x, y)
   if (!b) throw Error('Вне рабочей области')
   if (corner) {
     if (a === b) {
@@ -87,7 +91,7 @@ export class Gestures {
     private core: DockCore,
     private commit: (cmd: Command) => void,
     signal: AbortSignal,
-    private reflow: (s: Layout) => void,
+    private reflow: (s: Layout, moving?: string) => void,
     private cancelKey: () => string,
   ) {
     plane.ownerDocument.addEventListener(
@@ -138,7 +142,7 @@ export class Gestures {
       (e) => {
         if (this.drag?.pointer !== e.pointerId) return
         this.move(e)
-        const command = this.drag.command
+        const command = this.drag?.command
         this.cancel(!command)
         if (command) this.commit(command)
       },
@@ -206,17 +210,34 @@ export class Gestures {
   private move(e: PointerEvent) {
     const d = this.drag
     if (!d || e.pointerId !== d.pointer) return
+    const win = this.plane.ownerDocument.defaultView!
+    if (e.clientX < 0 || e.clientY < 0 || e.clientX >= win.innerWidth || e.clientY >= win.innerHeight) {
+      this.cancel()
+      return
+    }
     this.clear()
     d.command = undefined
     const { x, y } = this.point(e)
     if (!d.moved && Math.hypot(x - d.x, y - d.y) < 5 && !d.handle.dataset.edge) return
     d.moved = true
+    const grip = d.handle.dataset.action === 'grip'
     const hint = el(this.plane.ownerDocument, 'div', 'sd-hint')
     try {
+      if (grip) {
+        if (!d.flight) {
+          const result = this.core.previewExtraction(d.source.id)
+          if (result.ok) d.extracted = result.layout
+          else d.invalid = result.reason
+          d.flight = new FlyingControl(this.plane, d.handle, d.x, d.y)
+        }
+        d.flight.place(x, y)
+        if (d.invalid) throw Error(d.invalid)
+      }
       const { cmd, label } = choose(d, x, y)
       const r = this.core.preview(cmd)
       if (!r.ok) throw Error(r.reason)
       d.command = cmd
+      if (grip) this.reflow(r.layout, d.source.id)
       const primary = area(r.layout, cmd.type === 'split' ? cmd.newId : d.source.id)
       if (cmd.type === 'resize') {
         this.reflow(r.layout)
@@ -242,7 +263,9 @@ export class Gestures {
     } catch (error) {
       hint.textContent = error instanceof Error ? error.message : 'Недопустимая цель'
       if (d.handle.dataset.edge) this.reflow(d.layout)
-      this.mark(atPoint(d.layout, x, y)?.rect ?? d.source.rect, 'move', true)
+      if (grip && d.extracted) this.reflow(d.extracted, d.source.id)
+      const target = atPoint(d.extracted ?? d.layout, x, y)
+      if (target) this.mark(target.rect, 'invalid', true)
     }
     this.plane.append(hint)
     const r = this.plane.parentElement!
@@ -256,10 +279,11 @@ export class Gestures {
       return false
     }
     this.drag = undefined
+    d.flight?.remove()
     delete d.handle.dataset.drag
     if (this.plane.hasPointerCapture(d.pointer)) this.plane.releasePointerCapture(d.pointer)
     this.clear()
-    if (rollback && d.moved && d.handle.dataset.edge) this.reflow(d.layout)
+    if (rollback && d.moved && (d.handle.dataset.edge || d.flight)) this.reflow(d.layout)
     return true
   }
 }

@@ -10,6 +10,7 @@ import {
   opposite,
   overlap,
   size,
+  sideOf,
   sides,
   span,
   start,
@@ -22,18 +23,54 @@ import {
   type Side,
 } from './model.js'
 
+// An equal coordinate is not an identity. Sweep each line along its length
+// and group only overlapping segments. During edge drags endpoints also join.
+// Outer bounds stay single fixed cuts even when a row has many neighbours.
+export function tracks(s: Layout, axis: Axis, continuous: boolean) {
+  const along = cross(axis),
+    lo = start(axis),
+    hi = end(axis)
+  const from = new Map<Area, number>(),
+    to = new Map<Area, number>()
+  const edges = s.areas
+    .flatMap((a) =>
+      [lo, hi].map((side) => ({
+        a,
+        side,
+        pos: a.rect[side],
+        first: a.rect[start(along)],
+        last: a.rect[end(along)],
+      })),
+    )
+    .sort((a, b) => a.pos - b.pos || a.first - b.first)
+  const cuts: number[] = []
+  const groups: Map<Area, Side>[] = []
+  let last = -1
+  for (const e of edges) {
+    const outer = e.pos === 0 || e.pos === size(s, axis)
+    if (cuts.at(-1) !== e.pos || (!outer && (continuous ? e.first > last : e.first >= last))) {
+      cuts.push(e.pos)
+      groups.push(new Map())
+      last = -1
+    }
+    last = Math.max(last, e.last)
+    ;(e.side === lo ? from : to).set(e.a, cuts.length - 1)
+    groups[groups.length - 1].set(e.a, e.side)
+  }
+  return { cuts, from, to, groups }
+}
+
 // Difference constraints on parallel cuts. Backward arcs keep collapsed strips rigid.
 // Once a cut is fixed, propagate bounds before fitting the next preferred coordinate.
 function project(s: Layout, axis: Axis, requested: number, m: Metrics) {
   const lo = start(axis),
     hi = end(axis)
-  const cuts = [...new Set(s.areas.flatMap((a) => [a.rect[lo], a.rect[hi]]))].sort((a, b) => a - b)
+  const { cuts, from, to } = tracks(s, axis, false)
   const n = cuts.length
   const arcs: [number, number, number][] = []
-  for (let i = 1; i < n; i++) arcs.push([i - 1, i, 1])
   for (const a of s.areas) {
-    const i = cuts.indexOf(a.rect[lo]),
-      j = cuts.indexOf(a.rect[hi])
+    const i = from.get(a)!,
+      j = to.get(a)!
     arcs.push([i, j, minimum(a, axis, m)])
     if (s.areas.length > 1 && a.collapsed && axisOf(a.collapsed.side) === axis)
       arcs.push([j, i, -thickness(a, m)])
@@ -71,8 +108,8 @@ function project(s: Layout, axis: Axis, requested: number, m: Metrics) {
     upper[i] = lower[i] = clamp(wanted, lower[i], upper[i])
   }
   for (const a of s.areas) {
-    a.rect[lo] = lower[cuts.indexOf(a.rect[lo])]
-    a.rect[hi] = lower[cuts.indexOf(a.rect[hi])]
+    a.rect[lo] = lower[from.get(a)!]
+    a.rect[hi] = lower[to.get(a)!]
   }
   return extent
 }
@@ -84,22 +121,14 @@ export function fit(source: Layout, width: number, height: number, m: Metrics) {
   return s
 }
 
-// Only opposite sides with positive overlap belong to the same movable segment.
-// A four-way intersection permits independent edits above and below the point.
-export function boundary(s: Layout, a: Area, side: Side) {
-  const members = new Map<Area, Side>([[a, side]])
-  const along = cross(axisOf(side))
-  for (const [b, edge] of members) {
-    for (const c of s.areas) {
-      if (
-        !members.has(c) &&
-        c.rect[opposite[edge]] === b.rect[edge] &&
-        overlap(b.rect, c.rect, along) > 0
-      )
-        members.set(c, opposite[edge])
-    }
-  }
-  return members
+// A grabbed edge continues through a cross, but never jumps across a gap.
+// A command on a single strip may use its own exact receiver at a cross.
+export function boundary(s: Layout, a: Area, side: Side, continuous = true) {
+  const axis = axisOf(side)
+  const { from, to, groups } = tracks(s, axis, continuous)
+  const index = (side === start(axis) ? from : to).get(a)
+  ensure(index !== undefined, 'Док отсутствует в раскладке')
+  return groups[index]
 }
 export function snap(s: Layout, axis: Axis, value: number, threshold: number, exclude?: number) {
   const candidates = s.areas
@@ -115,6 +144,21 @@ export function snap(s: Layout, axis: Axis, value: number, threshold: number, ex
     }
   return best
 }
+// Moving the near edge can leave the strip on either side of the old
+// rectangle. Keep that edge for Restore without changing the control side.
+export function resized(s: Layout, a: Area, axis: Axis, original: Area['rect'], m: Metrics) {
+  const side = sideOf(a)
+  if (axisOf(side) !== axis) return
+  const n = span(a.rect, axis)
+  const strip = thickness(a, m)
+  ensure(n >= strip, 'Недостаточно места для полосы')
+  if (n > strip) {
+    delete a.collapsed
+  } else if (!a.collapsed) {
+    const edge = original[start(axis)] !== a.rect[start(axis)] ? start(axis) : end(axis)
+    a.collapsed = { side, ratio: span(original, axis) / size(s, axis), edge }
+  }
+}
 export function resize(
   s: Layout,
   a: Area,
@@ -127,36 +171,45 @@ export function resize(
   const axis = axisOf(side),
     lo = start(axis),
     hi = end(axis)
-  const members = boundary(s, a, side)
-  ensure(members.size > 1, 'Внешняя граница неподвижна')
+  const members = boundary(s, a, side, !strip)
+  ensure(
+    a.rect[side] !== 0 && a.rect[side] !== size(s, axis) && members.size > 1,
+    'Внешняя граница неподвижна',
+  )
   let min = 0,
     max = size(s, axis)
   for (const [b, edge] of members) {
-    ensure(
-      !b.collapsed || axisOf(b.collapsed.side) !== axis || (strip && b === a),
-      'Сначала разверните соседнюю полосу',
-    )
+    if (strip)
+      ensure(
+        !b.collapsed || axisOf(b.collapsed.side) !== axis || b === a,
+        'Сначала разверните соседнюю полосу',
+      )
     if (strip && b !== a) ensure(edge !== side, 'Граница связана с другим доком')
-    const length = minimum(b, axis, m)
+    const length = !strip && axisOf(sideOf(b)) === axis ? thickness(b, m) : minimum(b, axis, m)
     if (edge === hi) min = Math.max(min, b.rect[lo] + length)
     else max = Math.min(max, b.rect[hi] - length)
   }
   ensure(min <= max, 'Недостаточно места для изменения размера')
   const pos = clamp(
-    threshold > 0 ? snap(s, axis, value, threshold, a.rect[side]) : Math.round(value),
+    threshold > 0 && value > min + threshold && value < max - threshold
+      ? snap(s, axis, value, threshold, a.rect[side])
+      : Math.round(value),
     min,
     max,
   )
-  for (const [b, edge] of members) b.rect[edge] = pos
+  for (const [b, edge] of members) {
+    const before = { ...b.rect }
+    b.rect[edge] = pos
+    if (!strip) resized(s, b, axis, before, m)
+  }
 }
 export function collapse(s: Layout, a: Area, m: Metrics) {
   ensure(!a.collapsed, 'Док уже свёрнут')
-  const preferred = a.control.stripSide
-  const side = preferred === 'auto' ? a.control.side : preferred
+  const side = a.control.side
   const axis = axisOf(side),
     edge = opposite[side],
     width = thickness(a, m)
-  const members = boundary(s, a, edge)
+  const members = boundary(s, a, edge, false)
   const canGrow =
     members.size > 1 &&
     [...members].every(
@@ -182,13 +235,13 @@ export function collapse(s: Layout, a: Area, m: Metrics) {
 }
 export function restore(s: Layout, a: Area, m: Metrics) {
   ensure(a.collapsed, 'Док уже развёрнут')
-  const { side, ratio } = a.collapsed
+  const { side, ratio, edge = opposite[side] } = a.collapsed
   const axis = axisOf(side),
-    edge = opposite[side]
+    fixed = opposite[edge]
   delete a.collapsed
   if (s.areas.length === 1) return
   try {
-    resize(s, a, edge, a.rect[side] + (edge === end(axis) ? 1 : -1) * ratio * size(s, axis), m, 0, true)
+    resize(s, a, edge, a.rect[fixed] + (edge === end(axis) ? 1 : -1) * ratio * size(s, axis), m, 0, true)
   } catch {
     // A second strip or a very small viewport can prevent a local edge move.
     // Refit with the restored minimum, keeping any remaining strips rigid.
@@ -201,8 +254,11 @@ export function cut(a: Area, b: Area, side: Side, position: number, m: Metrics, 
     to = a.rect[end(axis)]
   const first = side === start(axis) ? b : a,
     last = first === a ? b : a
-  const min = from + minimum(first, axis, m),
-    max = to - minimum(last, axis, m)
+  // Creating a second area still requires the full editing minimum. A user
+  // may subsequently drag through the smaller range down to the actual strip.
+  const creation = (b: Area) => Math.max(minimum(b, axis, m), axisOf(sideOf(b)) === axis ? m.across : 0)
+  const min = from + creation(first),
+    max = to - creation(last)
   ensure(min <= max, 'Не хватает места для двух доков')
   if (lock) ensure(position >= min && position <= max, 'Нельзя разделить поровну')
   const at = clamp(Math.round(position), min, max)

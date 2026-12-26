@@ -10,7 +10,13 @@ const labels = {
   notchRadius: 'Изгиб бровки',
   strip: 'Полоса',
 }
-const actions = { resize: 'Размер', move: 'Перенос', split: 'Разделение', join: 'Объединение' }
+const actions = {
+  resize: 'Размер',
+  move: 'Перенос',
+  split: 'Разделение',
+  join: 'Объединение',
+  invalid: 'Ошибка вставки',
+}
 function make(tag, attrs = {}, text = '') {
   const node = document.createElement(tag)
   Object.assign(node, attrs)

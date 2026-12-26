@@ -359,3 +359,14 @@ body > aside {
 header:has(#return:not([hidden])) nav {
   display: none;
 }
+.brand small {
+  font-size: 11px;
+  color: var(--neutral);
+  letter-spacing: 0;
+  font-weight: 500;
+}
+@media (max-width: 600px) {
+  .brand small {
+    display: none;
+  }
+}

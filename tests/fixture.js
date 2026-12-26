@@ -52,11 +52,11 @@ function use({ width = 720, height = 500, layout = 'Single', options = {}, neste
   if (nested) data.areas[0].child = single()
   const c = new DockCore(data)
   window.core = c
-  const r = new DockRenderer(el, c, { contents, ...options })
+  const r = new DockRenderer(el, c, { contents, showCollapse: true, ...options })
   window.renderer = r
   all.push(r)
 }
-function matrix(theme, order, folded, variant = false) {
+function matrix(theme, order, folded, variant = false, display = 'both') {
   clear()
   document.body.style.cssText =
     'display:grid;align-content:start;grid-template-columns:repeat(3, 432px);gap:6px;padding:6px;margin:0;background:' +
@@ -77,13 +77,18 @@ function matrix(theme, order, folded, variant = false) {
         order,
         side,
         vertical: variant ? key : 'rotated',
-        display: variant ? ['both', 'text', 'icon'][j] : 'both',
+        display: variant ? ['both', 'text', 'icon'][j] : display,
       })
       const container = document.createElement('div')
       container.style.cssText = 'height:376px;width:432px'
       document.body.append(container)
       const c = new DockCore(data)
-      const renderer = new DockRenderer(container, c, { theme, contents, icons: { grip: icon } })
+      const renderer = new DockRenderer(container, c, {
+        theme,
+        contents,
+        showCollapse: true,
+        icons: { grip: icon },
+      })
       all.push(renderer)
       if (folded) {
         const res = c.execute({ id: 'A', type: 'collapse' })
@@ -112,6 +117,8 @@ function matrix(theme, order, folded, variant = false) {
       const title = notch.querySelector('.sd-title')
       const text = title?.getBoundingClientRect()
       const digits = [
+        variant || (display === 'icon' ? !title : !!title),
+        variant || !!notch.querySelector('[data-action=selector] .flag') === (display !== 'text'),
         Math.abs(expected - offset) < 1,
         r.bottom <= innerHeight && r.right <= innerWidth && r.left >= 0 && r.top >= 0,
         host.hidden === folded,

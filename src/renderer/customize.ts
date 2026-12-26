@@ -1,4 +1,5 @@
-import { defaultControl, type Area, type Control } from '../core/index.js'
+import { sizes } from '../themes/index.js'
+import { defaultControl, localSizes, type LocalStyle, type Area, type Control } from '../core/index.js'
 import { el } from './controls.js'
 
 const options = {
@@ -39,12 +40,47 @@ export function customize(doc: Document, a: Area, apply: (patch: Partial<Control
     field.append(select)
     form.append(field)
   }
+  const local: LocalStyle = { ...a.control.style }
+  if (!local.strip && a.control.thickness !== defaultControl.thickness) local.strip = a.control.thickness
+  function sizeField(key: (typeof localSizes)[number]) {
+    const labels = {
+      radius: 'Радиус',
+      border: 'Рамка',
+      corner: 'Уголок',
+      cornerHit: 'Захват угла',
+      notchDepth: 'Бровка',
+      notchRadius: 'Изгиб',
+      strip: 'Полоса',
+    }
+    const [, , min, max] = sizes[key]
+    const field = el(doc, 'label', '', labels[key] + ' · px')
+    const input = el(doc, 'input', '')
+    input.type = 'number'
+    input.name = key
+    input.placeholder = 'Из темы'
+    input.min = String(min)
+    input.max = String(max)
+    if (local[key] !== undefined) input.value = String(local[key])
+    input.oninput = () => {
+      if (input.value === '') delete local[key]
+      else local[key] = Number(input.value)
+      if (key === 'strip' && !a.collapsed) patch.thickness = defaultControl.thickness
+      patch.style = local
+    }
+    field.append(input)
+    return field
+  }
+  form.append(sizeField('strip'))
+  const details = el(doc, 'details', '')
+  details.append(el(doc, 'summary', '', 'Размеры дока'))
+  for (const key of localSizes) if (key !== 'strip') details.append(sizeField(key))
+  form.append(details)
   const foot = el(doc, 'div', 'sd-form-buttons')
   const reset = el(doc, 'button', 'sd-item', 'Сбросить')
   reset.type = 'button'
   reset.dataset.action = 'resetControl'
   reset.onclick = () => {
-    const restored: Partial<Control> = { ...defaultControl }
+    const restored: Partial<Control> = { ...defaultControl, style: undefined }
     if (a.collapsed) {
       delete restored.side
       delete restored.stripSide

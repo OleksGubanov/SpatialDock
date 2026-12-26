@@ -33,7 +33,7 @@ try {
   saved = null
 }
 const prefs = {
-  showCollapse: saved?.showCollapse ?? true,
+  showCollapse: saved?.showCollapse ?? false,
   appearance: saved?.appearance ?? { sizes: {}, effects: {} },
 }
 function apply() {
@@ -63,12 +63,6 @@ const settings = [
       icon: 'Только иконка',
     },
   ],
-  [
-    'stripSide',
-    'Свернуть к краю',
-    { auto: 'По бровке', top: 'Верхнему', bottom: 'Нижнему', left: 'Левому', right: 'Правому' },
-  ],
-  ['thickness', 'Толщина полосы', { 36: '36 px', 44: '44 px', 56: '56 px' }],
 ]
 function fields() {
   if ($('aside').hidden) return
@@ -87,14 +81,14 @@ function fields() {
         )
       for (const [id, caption] of Object.entries(choices)) select.add(new Option(caption, id))
       select.value = key === 'id' ? a.id : String(a.control[key])
-      select.disabled = !!a.collapsed && ['side', 'stripSide', 'thickness'].includes(key)
+      select.disabled = !!a.collapsed && key === 'side'
       select.onchange = () => {
         if (key === 'id') renderer.select(select.value)
         else
           renderer.run({
             type: 'control',
             id: a.id,
-            patch: { [key]: key === 'thickness' ? +select.value : select.value },
+            patch: { [key]: select.value },
           })
         fields()
         $('#fields [name=' + key + ']')?.focus({ preventScroll: true })

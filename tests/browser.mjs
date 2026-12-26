@@ -1,3 +1,5 @@
+import { scale } from './scale.mjs'
+import { invalidDrop, transactions, stripGestures } from './transaction.mjs'
 import { globalStyles, themeControls } from './appearance.mjs'
 import { picker } from './picker.mjs'
 import { chromium } from 'playwright'
@@ -56,6 +58,11 @@ try {
   await panels().first().waitFor()
   assert.equal(await panels().count(), 1)
   await shot('single-dark')
+  assert.equal(await p.locator('meta[name=spatialdock-version]').getAttribute('content'), '26.2.0')
+  assert.equal(await action(panel('A'), 'collapse').count(), 0)
+  await p.locator('#settings').click()
+  await p.locator('[name=showCollapse]').check()
+  await p.locator('#dismiss').click()
   for (const side of ['tl', 'br', 'tr', 'bl']) {
     for (const axis of ['x', 'y']) {
       await reset()
@@ -246,6 +253,9 @@ try {
   const first = p.locator('.sd-area[data-id=A]').first()
   const selector = action(first, 'selector')
   const state = () => p.evaluate(() => window.core.layout.areas[0])
+  await transactions(p, use, begin, shot)
+  await stripGestures(p, use, exec, shot)
+  await invalidDrop(p, use, exec, begin, shot)
   await globalStyles(p, use, exec, begin, shot)
   await use({ width: 340, height: 400 })
   await p.evaluate(() => {
@@ -391,12 +401,26 @@ try {
         })
       }
   assert.equal(count, 96)
+  for (const theme of ['dark', 'light'])
+    for (const order of ['forward', 'reverse'])
+      for (const folded of [false, true])
+        for (const display of ['icon', 'text']) {
+          const rows = await p.evaluate(
+            (args) => window.matrix(...args),
+            [theme, order, folded, false, display],
+          )
+          for (const r of rows)
+            assert.ok(r.digits.every(Boolean), JSON.stringify({ display, theme, order, folded, r }))
+          count += rows.length
+        }
+  assert.equal(count, 288)
   for (const theme of ['dark', 'light']) {
     const rows = await p.evaluate((t) => window.matrix(t, 'forward', false, true), theme)
     await shot('vertical-' + theme)
     for (const r of rows) assert.ok(r.digits.every(Boolean), JSON.stringify(r))
   }
-  console.log('CH-01–04,09,12 checked 96 placements + 30 vertical/display cases')
+  console.log('CH-01–04,09,12 checked 288 placements + 30 vertical/display cases')
+  await scale(browser)
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

@@ -363,8 +363,8 @@
   background: var(--sd-join-fill, color-mix(in srgb, var(--sd-preview-color) 12%, transparent));
 }
 .sd-preview[data-invalid] {
-  border-color: var(--sd-invalid-color);
-  background: color-mix(in srgb, var(--sd-invalid-color) 12%, transparent);
+  border: var(--sd-invalid-stroke, 2px) solid var(--sd-invalid-outline, var(--sd-invalid-color));
+  background: var(--sd-invalid-fill, color-mix(in srgb, var(--sd-invalid-color) 12%, transparent));
 }
 .sd-hint {
   pointer-events: none;
@@ -511,4 +511,31 @@
     border-left: 0;
     padding: 6px 8px;
   }
+}
+.sd-area[data-flight='away'] {
+  opacity: 0;
+  pointer-events: none;
+}
+.sd-area[data-flight='inserted'] > .sd-frame > .sd-notch {
+  visibility: hidden;
+}
+.sd-flight {
+  z-index: 10;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 5px #0005);
+}
+.sd-flight .sd-controls {
+  pointer-events: none;
+}
+
+.sd-style summary {
+  padding: 6px 0 2px;
+  cursor: pointer;
+  color: var(--sd-muted);
+}
+.sd-style summary:hover {
+  color: var(--sd-active-color);
+}
+.sd-style input::placeholder {
+  color: var(--sd-muted);
 }

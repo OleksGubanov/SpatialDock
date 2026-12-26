@@ -82,7 +82,9 @@ export function measure(root: HTMLElement) {
     gap = read('gap', 4),
     padding = read('padding', 5),
     radius = read('radius', 10)
-  const corner = Math.max(read('corner-size', 9) + Math.ceil(gap / 2), read('corner-hit-size', 15)),
+  const cornerSize = read('corner-size', 9),
+    cornerHit = read('corner-hit-size', 15)
+  const corner = Math.max(cornerSize + Math.ceil(gap / 2), cornerHit),
     space = read('control-gap', 2),
     border = read('border-width', 1)
   const depth = Math.max(hit + 4, read('notch-depth', 32)),
@@ -90,7 +92,22 @@ export function measure(root: HTMLElement) {
   const strip = Math.max(depth + gap, read('collapsed-thickness', 36))
   const along = 2 * (corner + shoulder) + gap + 6 * hit + 5 * space + 12
   const across = Math.max(64, depth + gap + 2 * border + 16)
-  return { hit, gap, padding, radius, corner, space, border, depth, shoulder, strip, along, across }
+  return {
+    hit,
+    gap,
+    padding,
+    radius,
+    corner,
+    cornerSize,
+    cornerHit,
+    space,
+    border,
+    depth,
+    shoulder,
+    strip,
+    along,
+    across,
+  }
 }
 export type Sizing = ReturnType<typeof measure>
 export const px = (n: number) => n + 'px'
