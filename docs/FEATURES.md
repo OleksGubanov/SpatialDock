@@ -1,5 +1,23 @@
 # SpatialDock — запланированные функции и исправления
 
+## 26.8.0 — Adaptive Refinement & Localization
+
+Статус: запланировано по результатам ручной проверки 26.7.0; реализация и приёмка ожидаются. [Спецификация](26.8.0/SPEC.md) · [Приёмка](26.8.0/ACCEPTANCE.md) · [Интеграция](26.8.0/INTEGRATION.md).
+
+| ID | Функция |
+|---|---|
+| F30 | Orientation Preferences |
+| F31 | Fixed Corner Radius |
+| F32 | Linked Geometry Constraints |
+| F33 | Command Menu Layout |
+| F34 | Adaptive Title |
+| F35 | Compact Position Pickers |
+| F36 | Modifier Configuration |
+| F37 | Localization |
+| F38 | Settings Consistency |
+| F39 | Boundary Hit Testing |
+| F40 | Collapse & Restore Consistency |
+
 ## 26.7.0
 
 F20–F29 реализованы. [Состояние каждой задачи, тесты и ограничения](26.7.0/ACCEPTANCE.md) · [Спецификация](26.7.0/SPEC.md). Ручная приёмка владельцем ожидается.
