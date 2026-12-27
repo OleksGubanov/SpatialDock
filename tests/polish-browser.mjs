@@ -71,6 +71,11 @@ try {
     await page.setContent('<style>body{margin:0}' + css.join('') + '</style><body></body>')
     await page.addScriptTag({ content: bundle.outputFiles[0].text })
   }
+  // Start pointer tests after the new root's initial ResizeObserver pass.
+  const settled = (page) =>
+    page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    )
   await setup(p)
   const dom = () =>
     p
@@ -103,6 +108,7 @@ try {
     for (let a of s.areas.slice(1, 3)) a.collapsed = { side: 'top', edge: 'bottom', ratio: 0.5 }
     if (!core.load(JSON.stringify(s)).ok) throw Error('strip fixture')
   })
+  await settled(p)
   const before = await dom()
   const saved = await state()
   for (const cancel of [true, false]) {
@@ -135,6 +141,7 @@ try {
         ([layout, algorithm]) => use({ layout, width: 1200, height: 800, options: { algorithm } }),
         [layout, algorithm],
       )
+      await settled(p)
       const origin = await dom(),
         untouched = await state()
       const grip = p.locator('[data-id=A] [data-action=grip]')
@@ -188,6 +195,7 @@ try {
             }),
           { theme, cornerStyle },
         )
+        await settled(q)
         const icon = q.locator('[data-unified] .sd-icon')
         const check = async () =>
           assert.ok(
@@ -233,6 +241,7 @@ try {
           },
           { side, angle },
         )
+        await settled(q)
         const bar = q.locator('[data-id=A] .sd-notch')
         assert.equal(await bar.locator('button').first().getAttribute('data-action'), 'grip')
         const embedded = await bar.locator('.sd-path path').getAttribute('d')

@@ -187,6 +187,12 @@ try {
       const r = document.querySelector('[data-id=A]').getBoundingClientRect()
       return { x: r.right, y: r.bottom }
     }, vertical)
+    // A new fixture receives an initial ResizeObserver refresh. Enter the
+    // edge after that paint so the refresh cannot clear an already tested hover.
+    await p.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    )
+    await p.mouse.move(120, 120)
     const hit = (dx, dy) =>
       p.evaluate(
         ([x, y]) => document.elementFromPoint(x, y)?.closest('.sd-edge')?.dataset.edge,
