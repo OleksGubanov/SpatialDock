@@ -300,7 +300,20 @@ export function preferences(node, state, theme, apply, setTheme) {
     Control: 'Ctrl',
     Meta: 'Meta',
   })
+  const segment = modifier.cloneNode(true)
+  segment.name = 'segmentModifier'
+  segment.onchange = () => {
+    if (segment.value === state.resizeModifier) state.resizeModifier = state.segmentModifier
+    state.segmentModifier = segment.value
+    commit()
+  }
+  const snap = make('input', { name: 'snapThreshold', type: 'number', min: '0', max: '64' })
+  snap.onchange = () => {
+    if (snap.validity.valid && snap.value !== '') state.snapThreshold = Number(snap.value)
+    commit()
+  }
   modifier.onchange = () => {
+    if (modifier.value === state.segmentModifier) state.segmentModifier = state.resizeModifier
     state.resizeModifier = modifier.value
     commit()
   }
@@ -311,14 +324,26 @@ export function preferences(node, state, theme, apply, setTheme) {
   }
   const help = make('p', {})
   sync.push(() => {
+    if (state.resizeModifier === state.segmentModifier)
+      state.segmentModifier = state.resizeModifier === 'Alt' ? 'Control' : 'Alt'
+    segment.value = state.segmentModifier
+    snap.value = state.snapThreshold
     modifier.value = state.resizeModifier
     hint.checked = state.showResizeHint
     help.textContent =
       'При перетаскивании границы удерживайте ' +
       modifier.value +
-      ', чтобы временно сменить алгоритм сжатия.'
+      ', чтобы сменить алгоритм. ' +
+      segment.value +
+      ' перемещает сегмент. Порог 0 отключает привязку.'
   })
-  node.append(label('Сменить сжатие', modifier), label('Подсказка у границы', hint), help)
+  node.append(
+    label('Сменить сжатие', modifier),
+    label('Сегмент', segment),
+    label('Привязка, px', snap),
+    label('Подсказка у границы', hint),
+    help,
+  )
   const cancel = select('cancelKey', {
     '': 'Только Escape',
     F4: 'Escape и F4',

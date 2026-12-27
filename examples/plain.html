@@ -13,6 +13,7 @@
  import {component} from './component.js'
  const layout=single()
  layout.areas[0].content='notes'
+ layout.areas[0].rules={minWidth:260,minHeight:140,capabilities:{close:false}}
  const core=new DockCore(layout)
  const notes=component('notes','Заметки',(root,{doc,instanceId})=>{
    const input=doc.createElement('textarea')
@@ -21,7 +22,7 @@
    root.append(input)
    return ()=>input.remove()
  })
- const renderer=new DockRenderer(document.querySelector('main'),core,{contents:[notes],theme:'light'})
+ const renderer=new DockRenderer(document.querySelector('main'),core,{contents:[notes],theme:'light',segmentModifier:'Alt',snapThreshold:7})
  window.addEventListener('pagehide',e=>{if(!e.persisted)renderer.destroy()})
 </script>
 </html>

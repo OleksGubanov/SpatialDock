@@ -19,7 +19,7 @@ try {
     console.log('Live page matches gh-pages/index.html byte for byte', actual.length)
   }
   const meta = await page.locator('meta[name=spatialdock-version]').getAttribute('content')
-  assert.equal(meta, '26.5.0')
+  assert.equal(meta, '26.6.0')
   assert.equal(await page.locator('#algorithm').inputValue(), 'proportional')
   await page.getByRole('button', { name: 'Non-slicing' }).click()
   const panels = page.locator('.sd-area:visible')
@@ -116,17 +116,32 @@ try {
   assert.deepEqual(await widths(), [full, full])
   await page.reload()
   await panels.first().waitFor()
-  assert.equal(await panels.first().getAttribute('data-corner-style'), 'double-stroke')
+  assert.equal(await page.locator('[name=cornerStyle]').inputValue(), 'double-stroke')
+  assert.equal(await panels.first().locator('.sd-corner').count(), 0)
   assert.equal(await panels.first().getAttribute('data-collapsed'), 'true')
   assert.deepEqual(await widths(), [full, full])
   await toggle()
   assert.deepEqual(await widths(), columns)
+  assert.equal(await panels.first().getAttribute('data-corner-style'), 'double-stroke')
+  await page.locator('[data-name=Grid]').click()
+  const grid = await widths()
+  const segment = await edge.boundingBox()
+  await page.keyboard.down('Alt')
+  await edge.hover()
+  await page.mouse.down()
+  await page.mouse.move(segment.x + segment.width / 2 + 72, segment.y + segment.height / 2, { steps: 5 })
+  await page.mouse.up()
+  await page.keyboard.up('Alt')
+  assert.deepEqual(await widths(), [grid[0] + 72, grid[1] - 72, grid[2], grid[3]])
+  await page.screenshot({ path: 'artifacts/live-segment.png' })
+  await edge.dblclick()
+  assert.deepEqual(await widths(), grid)
   assert.deepEqual(errors, [])
   console.log(
     response.status(),
     page.url(),
     await page.title(),
-    'Non-slicing → 6 → 5, picker, Proportional / Sequential, live rollback, Double Stroke and collapse across reload',
+    'Non-slicing → 6 → 5, picker, Proportional / Sequential, live rollback, Double Stroke, collapse across reload, local segment and double click',
   )
 } finally {
   await browser.close()

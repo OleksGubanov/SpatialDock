@@ -461,3 +461,16 @@ body > aside {
 #preferences .pref[hidden] {
   display: none;
 }
+#dock-settings fieldset {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  gap: 0 14px;
+  margin: 12px 0 0;
+}
+#dock-settings fieldset label { margin: 3px 0; font-size: 12px; }
+#dock-settings .equalize { display: flex; justify-content: space-between; }
+#dock-settings p:empty { display: none; }
+#dock-settings select {max-width: 150px}
+#dock-settings [role='alert'] {color: var(--sd-invalid-color)}

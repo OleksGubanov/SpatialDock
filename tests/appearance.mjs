@@ -135,7 +135,7 @@ export async function themeControls(p, panel, action, shot) {
   await collapse.uncheck()
   await action(panel('A'), 'collapse').waitFor({ state: 'detached' })
   assert.equal(await action(panel('A'), 'collapse').count(), 0)
-  const summary = group.locator('details').first().locator('summary')
+  const summary = group.locator('#frame summary')
   await summary.click()
   const change = async (name, value) => {
     const field = group.locator('[name=' + name + ']')

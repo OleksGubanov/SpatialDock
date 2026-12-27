@@ -1,3 +1,4 @@
+import { dockSettings } from './rules.js'
 import { preferences } from './preferences.js'
 import { contents, palette } from './contents.js'
 import { DockCore } from '../dist/core/index.js'
@@ -44,6 +45,11 @@ const prefs = {
   resizeModifier: ['Shift', 'Control', 'Alt', 'Meta'].includes(saved?.resizeModifier)
     ? saved.resizeModifier
     : 'Shift',
+  segmentModifier: ['Shift', 'Control', 'Alt', 'Meta'].includes(saved?.segmentModifier)
+    ? saved.segmentModifier
+    : 'Alt',
+  snapThreshold:
+    Number.isInteger(saved?.snapThreshold) && saved.snapThreshold >= 0 ? saved.snapThreshold : 7,
   showResizeHint: saved?.showResizeHint !== false,
   cancelKey: saved?.cancelKey ?? '',
   appearance: {
@@ -65,6 +71,8 @@ function apply() {
       renderer.setShowCollapse(prefs.showCollapse)
       renderer.setAlgorithm(prefs.algorithm)
       renderer.setResizeModifier(prefs.resizeModifier)
+      renderer.setSegmentModifier(prefs.segmentModifier)
+      renderer.setSnapThreshold(prefs.snapThreshold)
       renderer.setShowResizeHint(prefs.showResizeHint)
       renderer.setCancelKey(prefs.cancelKey)
     }
@@ -80,12 +88,18 @@ const help = {
   Blocked: 'Потяните правый угол A в C. Верхний ряд слишком низкий для перестройки.',
   Reflow: 'Потяните правый верхний угол A в B. Соседи перестроятся под новой полосой.',
   Corners: 'Откройте «Настройки» → «Уголки». Меняйте радиус рамки и наблюдайте за всеми углами.',
-  Grid: 'Тяните угол за границу для расширения. Shift при перетаскивании — явное объединение.',
+  get Grid() {
+    return (
+      prefs.segmentModifier + ' + ЛКМ — отдельный сегмент. Двойной щелчок по границе — выровнять пару.'
+    )
+  },
+  'Non-slicing': 'Сверните центральный док E, затем левый D. Полосы останутся рядом с соседями.',
   Columns: 'Тяните угол A в B. Повторите с Shift, чтобы объединить доки.',
   'T-junction': 'Потяните верхний правый угол A в B. Shift разрешает закрыть B.',
 }
 function update() {
   const { core } = current()
+  refreshDock()
   $('#return').hidden = core.mode?.kind !== 'maximize'
   $('#undo').disabled = !core.canUndo
   $('#redo').disabled = !core.canRedo
@@ -187,5 +201,6 @@ document.addEventListener('keydown', (e) => {
   }
 })
 const refreshPanel = preferences($('#preferences'), prefs, () => theme, apply, setTheme)
+const refreshDock = dockSettings($('#preferences'), current)
 setTheme(theme)
 switchTo(name)

@@ -28,10 +28,17 @@ import 'spatialdock/themes/base.css'
 const editor:Content={id:'edit',name:'Text',create({doc}){return doc.createElement('textarea')}}
 const layout:Layout=single()
 const appearance:Appearance={cornerStyle:'double-stroke',sizes:{radius:32}}
-const options:Options={appearance, contents:[editor],resizeModifier:'Shift',
+const options:Options={appearance, contents:[editor],resizeModifier:'Shift',segmentModifier:'Alt', snapThreshold:7,
+  doubleClickBoundary:({id,side,along})=>console.log(id,side,along),
   openWindow:{async resolve(req,signal){ if(signal.aborted)return null; return {ready:true,requestId:req.requestId,purpose:req.operation,container:document.body}},release(){}},
   onRendererReplaced({renderer}){renderer.setShowResizeHint(true)}}
-const renderer=new DockRenderer(document.body,new DockCore(layout),options)
+const core=new DockCore(layout)
+core.preview({type:'equalize',id:'A',side:'right',group:true})
+core.preview({type:'resize',id:'A',side:'right',at:550,along:150,scope:'segment'})
+core.execute({type:'configure',id:'A',rules:{lock:'height',minWidth:240,capabilities:{close:false}}})
+const renderer=new DockRenderer(document.body,core,options)
+renderer.setSegmentModifier('Control')
+renderer.setSnapThreshold(0)
 renderer.destroy()`,
   )
   execFileSync(

@@ -4,10 +4,10 @@ import fs from 'node:fs'
 import { DockCore, single, area, validate } from '../dist/core/index.js'
 
 const read = (name) => JSON.parse(fs.readFileSync(name, 'utf8'))
-test('D201 26.5.0 metadata, private package, layout v2', () => {
-  assert.equal(read('package.json').version, '26.5.0')
+test('D201 26.6.0 metadata, private package, layout v2', () => {
+  assert.equal(read('package.json').version, '26.6.0')
   assert.equal(read('package.json').private, true)
-  assert.equal(read('package-lock.json').packages[''].version, '26.5.0')
+  assert.equal(read('package-lock.json').packages[''].version, '26.6.0')
   assert.equal(single().version, 2)
 })
 // Generated with the actual baseline core and presets at 5ad1c1e, not with
