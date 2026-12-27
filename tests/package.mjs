@@ -33,10 +33,13 @@ const options:Options={appearance, contents:[editor],resizeModifier:'Shift',segm
   openWindow:{async resolve(req,signal){ if(signal.aborted)return null; return {ready:true,requestId:req.requestId,purpose:req.operation,container:document.body}},release(){}},
   onRendererReplaced({renderer}){renderer.setShowResizeHint(true)}}
 const core=new DockCore(layout)
+core.preview({type:'collapse',id:'A',orientation:'vertical',preferredSide:'left'})
+core.preview({type:'positions',id:'A',positions:{collapsed:{side:'bottom',align:'center'}}})
 core.preview({type:'equalize',id:'A',side:'right',group:true})
 core.preview({type:'resize',id:'A',side:'right',at:550,along:150,scope:'segment'})
 core.execute({type:'configure',id:'A',rules:{lock:'height',minWidth:240,capabilities:{close:false}}})
 const renderer=new DockRenderer(document.body,core,options)
+renderer.setControllerPositions({expanded:{side:'top',align:'center'}})
 renderer.setSegmentModifier('Control')
 renderer.setSnapThreshold(0)
 renderer.destroy()`,

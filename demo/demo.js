@@ -40,6 +40,7 @@ try {
   saved = null
 }
 const prefs = {
+  controllerPositions: saved?.controllerPositions ?? {},
   algorithm: saved?.algorithm === 'sequential' ? 'sequential' : 'proportional',
   showCollapse: saved?.showCollapse === true,
   resizeModifier: ['Shift', 'Control', 'Alt', 'Meta'].includes(saved?.resizeModifier)
@@ -70,6 +71,7 @@ function apply() {
       renderer.setAppearance(prefs.appearance)
       renderer.setShowCollapse(prefs.showCollapse)
       renderer.setAlgorithm(prefs.algorithm)
+      renderer.setControllerPositions(prefs.controllerPositions)
       renderer.setResizeModifier(prefs.resizeModifier)
       renderer.setSegmentModifier(prefs.segmentModifier)
       renderer.setSnapThreshold(prefs.snapThreshold)

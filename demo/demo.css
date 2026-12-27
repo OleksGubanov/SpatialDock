@@ -474,3 +474,5 @@ body > aside {
 #dock-settings p:empty { display: none; }
 #dock-settings select {max-width: 150px}
 #dock-settings [role='alert'] {color: var(--sd-invalid-color)}
+.position-pair {display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:center;padding:10px 0}
+#preferences .position-pair .sd-position .sd-dot {margin:0;height:auto;width:auto;min-height:0;padding:0;color:inherit}

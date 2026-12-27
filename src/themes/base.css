@@ -582,3 +582,37 @@
   color: var(--sd-muted);
   overflow-wrap: anywhere;
 }
+
+.sd-position {
+  display:grid;
+  grid-template: repeat(5,1fr) / repeat(5,1fr);
+  width:min(100%,160px);
+  aspect-ratio:1;
+  color:inherit;
+  margin:auto;
+}
+.sd-position .sd-dot {
+  display:grid;
+  place-items:center;
+  background:none;
+  color:inherit;
+  padding:0;
+  border:none;
+  border-radius:5px;
+  cursor:pointer;
+  min-width:0;
+}
+.sd-dot::before {
+  content:"";
+  width:14px;
+  height:14px;
+  border:2px solid;
+  border-radius:50%;
+  opacity:.62;
+  box-sizing:border-box;
+}
+.sd-dot[aria-checked=true]::before {background:currentColor;opacity:1}
+.sd-position .sd-dot:hover {background:color-mix(in srgb,currentColor 12%,transparent)}
+.sd-dot:focus-visible {outline:2px solid currentColor}
+.sd-notch[data-density=unified] {z-index:6}
+.sd-notch[data-density=unified] button {cursor:grab}

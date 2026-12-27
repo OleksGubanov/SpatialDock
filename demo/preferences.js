@@ -1,3 +1,4 @@
+import { positionPicker } from '../dist/renderer/index.js'
 import { operations, sizes, defaultEffect } from '../dist/themes/index.js'
 const labels = {
   radius: 'Радиус дока',
@@ -70,6 +71,33 @@ export function preferences(node, state, theme, apply, setTheme) {
     algorithm.value = state.algorithm
     collapse.checked = state.showCollapse
   })
+  const positions = make('details', { id: 'controller-positions' })
+  positions.append(make('summary', {}, 'Позиции панели'))
+  const pair = make('div', { className: 'position-pair' })
+  for (const key of ['expanded', 'collapsed']) {
+    const title = key === 'expanded' ? 'Expanded' : 'Collapsed'
+    const col = make('div', {}, title)
+    const picker = positionPicker(
+      document,
+      title,
+      state.controllerPositions[key] ?? { side: 'top', align: 'start' },
+      (p) => {
+        state.controllerPositions[key] = p
+        commit()
+      },
+    )
+    col.append(
+      picker.group,
+      action('Сбросить', () => {
+        delete state.controllerPositions[key]
+        picker.select({ side: 'top', align: 'start' })
+        commit()
+      }),
+    )
+    pair.append(col)
+  }
+  positions.append(pair)
+  node.append(positions)
   title('Оформление')
   node.append(label('Тема', themeSelect))
   function group(name, id) {

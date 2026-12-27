@@ -100,6 +100,16 @@ function choose(d: Drag, x: number, y: number, shift: boolean): { cmd: Command; 
     }
   }
   if (a === b) throw Error('Перенесите в другой док')
+  if (a.collapsed) {
+    const side = sides
+      .slice()
+      .sort(
+        (l, r) =>
+          Math.abs(b.rect[l] - (axisOf(l) === 'x' ? x : y)) -
+          Math.abs(b.rect[r] - (axisOf(r) === 'x' ? x : y)),
+      )[0]
+    return { cmd: { type: 'move', id, target: b.id, side }, label: 'Перенести полосу' }
+  }
   // Compare physical distances first. On small targets keep a normal
   // insertion band and a central exchange zone even beside a long edge.
   const near = sides
@@ -267,6 +277,12 @@ export class Gestures {
         const warned = this.drag.closing
         this.move(e)
         if (!this.drag) return
+        if (!this.drag.moved && this.drag.handle.hasAttribute('data-unified')) {
+          const button = this.drag.handle
+          this.cancel()
+          button.click()
+          return
+        }
         const { command, layout, closing } = this.drag
         if (closing && closing !== warned) {
           this.cancel()
@@ -303,7 +319,7 @@ export class Gestures {
   private down(e: PointerEvent) {
     if (this.drag || e.button !== 0 || !e.isPrimary || this.core.mode) return
     const handle = (e.target as Element).closest<HTMLElement>(
-      '.sd-area > .sd-corner,.sd-area > .sd-edge,.sd-controls > [data-action=grip]',
+      '.sd-area > .sd-corner,.sd-area > .sd-edge,.sd-controls > [data-action=grip],.sd-controls > [data-unified]',
     )
     if (!handle || handle.closest('.sd-plane') !== this.plane || handle.matches(':disabled')) return
     const layout = this.core.layout
@@ -383,7 +399,7 @@ export class Gestures {
     if (!d.moved && d.handle.dataset.edge && x === d.x && y === d.y) return
     if (!d.moved && Math.hypot(x - d.x, y - d.y) < 5 && !d.handle.dataset.edge) return
     d.moved = true
-    const grip = d.handle.dataset.action === 'grip'
+    const grip = d.handle.dataset.action === 'grip' || d.handle.hasAttribute('data-unified')
     const hint = el(this.plane.ownerDocument, 'div', 'sd-hint')
     try {
       if (grip) {

@@ -17,7 +17,7 @@ export async function globalStyles(p, use, exec, begin, shot) {
   const left = await popup.locator('.sd-actions').boundingBox()
   const right = await popup.locator('.sd-style').boundingBox()
   assert.ok(right.x > left.x + left.width)
-  assert.equal(await popup.getByRole('menuitem').count(), 9)
+  assert.equal(await popup.getByRole('menuitem').count(), 10)
   await popup.locator('[name=side]').selectOption('left')
   await popup.locator('[name=order]').selectOption('reverse')
   assert.equal(
@@ -35,7 +35,7 @@ export async function globalStyles(p, use, exec, begin, shot) {
   assert.equal(await first.locator('.sd-notch').getAttribute('data-side'), 'left')
   assert.equal(await panel('B').locator('.sd-notch').getAttribute('data-side'), 'top')
   await menu()
-  await popup.locator('[data-action=collapse]').click()
+  await popup.locator('[data-action=collapseVertical]').click()
   assert.equal(await first.getAttribute('data-collapsed'), 'true')
   await set({
     sizes: {

@@ -15,7 +15,16 @@ export interface DockRules {
   minHeight?: number
   capabilities?: Partial<Record<'close' | 'move' | 'split' | 'collapse' | 'resize', boolean>>
 }
+export type ControllerPosition = Pick<Control, 'side' | 'align'>
+export interface ControllerPositions {
+  expanded?: ControllerPosition
+  collapsed?: ControllerPosition
+}
+export function validPosition(p: ControllerPosition) {
+  return !!p && sides.includes(p.side) && ['start', 'center', 'end'].includes(p.align)
+}
 export interface Area {
+  positions?: ControllerPositions
   rules?: DockRules
   id: string
   rect: Rect
@@ -37,6 +46,7 @@ export interface Layout {
   areas: Area[]
 }
 export interface Metrics {
+  interactive?: number
   along: number
   across: number
   strip: number
@@ -47,7 +57,7 @@ export interface Metrics {
   cornerHit?: number
   radius?: number
 }
-export const defaults: Metrics = { along: 204, across: 64, strip: 36, snap: 7 }
+export const defaults: Metrics = { along: 37, across: 64, strip: 36, snap: 7 }
 export const defaultControl: Control = {
   side: 'top',
   align: 'start',
@@ -70,14 +80,22 @@ export const size = (s: Layout, axis: Axis) => (axis === 'x' ? s.width : s.heigh
 export const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 export const sideOf = (a: Area) => a.collapsed?.side ?? a.control.side
 export function thickness(_a: Area, m: Metrics) {
-  return Math.max(m.strip, (m.depth ?? 0) + (m.gap ?? 0))
+  return Math.max(m.interactive ?? 0, m.strip, (m.depth ?? 0) + (m.gap ?? 0))
 }
 export function sizeLocked(a: Area, axis: Axis) {
   const lock = a.rules?.lock
   return !a.collapsed && (lock === 'both' || lock === (axis === 'x' ? 'width' : 'height'))
 }
 export const minimum = (a: Area, axis: Axis, m: Metrics) => {
-  const base = axisOf(sideOf(a)) !== axis ? m.along : thickness(a, m) + (a.collapsed ? 0 : 1)
+  const base = a.collapsed
+    ? axisOf(a.collapsed.side) === axis
+      ? thickness(a, m)
+      : (m.interactive ?? m.along)
+    : m.interactive !== undefined
+      ? m.interactive
+      : axisOf(sideOf(a)) !== axis
+        ? m.along
+        : thickness(a, m) + 1
   const requested = axis === 'x' ? a.rules?.minWidth : a.rules?.minHeight
   return a.collapsed ? base : Math.max(base, requested ?? 0)
 }
@@ -150,6 +168,16 @@ export function validate(s: Layout, m?: Metrics, seen = new Set<Layout>(), depth
         new Set(a.pins).size === a.pins.length,
       'Некорректная ссылка содержимого',
     )
+    if (a.positions !== undefined)
+      ensure(
+        a.positions &&
+          typeof a.positions === 'object' &&
+          !Array.isArray(a.positions) &&
+          Object.entries(a.positions).every(
+            ([k, v]) => ['expanded', 'collapsed'].includes(k) && validPosition(v),
+          ),
+        'Некорректная позиция контроллера',
+      )
     if (a.rules !== undefined) {
       const r = a.rules
       ensure(
@@ -213,7 +241,15 @@ export function validate(s: Layout, m?: Metrics, seen = new Set<Layout>(), depth
     )
     if (m) {
       for (const axis of ['x', 'y'] as const)
-        ensure(span(r, axis) >= minimum(a, axis, m), 'Недостаточно места для управления доком')
+        ensure(
+          span(r, axis) >= minimum(a, axis, m),
+          'Док ' +
+            a.id +
+            ' требует минимум ' +
+            minimum(a, axis, m) +
+            ' px по ' +
+            (axis === 'x' ? 'ширине' : 'высоте'),
+        )
       if (a.collapsed && s.areas.length > 1)
         ensure(
           span(r, axisOf(a.collapsed.side)) === thickness(a, m),

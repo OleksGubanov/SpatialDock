@@ -186,17 +186,30 @@ export function snap(s: Layout, axis: Axis, value: number, threshold: number, ex
 // Moving the near edge can leave the strip on either side of the old
 // rectangle. Keep that edge for Restore without changing the control side.
 export function resized(s: Layout, a: Area, axis: Axis, original: Area['rect'], m: Metrics) {
-  const side = sideOf(a)
-  if (axisOf(side) !== axis) return
   const n = span(a.rect, axis)
   const strip = thickness(a, m)
+  if (
+    m.interactive &&
+    !a.collapsed &&
+    (n !== strip || n >= span(original, axis) || a.rules?.capabilities?.collapse === false)
+  )
+    return
+  let side = sideOf(a)
+  if (axisOf(side) !== axis) {
+    if (!m.interactive || a.collapsed || span(a.rect, axis) !== thickness(a, m)) return
+    side = original[start(axis)] !== a.rect[start(axis)] ? end(axis) : start(axis)
+  }
   ensure(n >= strip, 'Недостаточно места для полосы')
   if (n > strip) {
     if (a.collapsed) ensure(a.rules?.capabilities?.resize !== false, 'Изменение размера запрещено')
     delete a.collapsed
   } else if (!a.collapsed) {
     const edge = original[start(axis)] !== a.rect[start(axis)] ? start(axis) : end(axis)
-    a.collapsed = { side, ratio: span(original, axis) / size(s, axis), edge }
+    a.collapsed = {
+      side: m.interactive ? opposite[edge] : side,
+      ratio: span(original, axis) / size(s, axis),
+      edge,
+    }
   }
 }
 function resizeStrip(s: Layout, a: Area, side: Side, value: number, m: Metrics) {
@@ -282,9 +295,26 @@ function reflowStrips(s: Layout, m: Metrics) {
   }
 }
 
-export function collapse(s: Layout, a: Area, m: Metrics) {
+export function collapse(
+  s: Layout,
+  a: Area,
+  m: Metrics,
+  orientation?: 'vertical' | 'horizontal',
+  preferredSide?: Side,
+) {
   ensure(!a.collapsed, 'Док уже свёрнут')
-  const side = a.control.side
+  const preferred = a.positions?.collapsed?.side ?? preferredSide ?? a.control.side
+  const endAligned = (a.positions?.collapsed?.align ?? a.control.align) === 'end'
+  const side =
+    orientation === 'vertical' && axisOf(preferred) !== 'x'
+      ? endAligned
+        ? 'right'
+        : 'left'
+      : orientation === 'horizontal' && axisOf(preferred) !== 'y'
+        ? endAligned
+          ? 'bottom'
+          : 'top'
+        : preferred
   const axis = axisOf(side),
     edge = opposite[side],
     width = thickness(a, m)
@@ -298,7 +328,7 @@ export function collapse(s: Layout, a: Area, m: Metrics) {
         const normal = axisOf(moving)
         if (span(a.rect, cross(normal)) < m.along || span(a.rect, normal) <= width) return []
         // Two expanded panes already have a lossless, reversible layout.
-        if (normal !== axis && s.areas.length === 2) return []
+        if (normal !== axis && (orientation || s.areas.length === 2)) return []
         const members = [...boundary(s, a, moving, false)].filter(([b]) => b !== a)
         if (
           !members.length ||
@@ -322,11 +352,11 @@ export function collapse(s: Layout, a: Area, m: Metrics) {
       .sort((a, b) => a.cost - b.cost)[0]
     if (local) {
       const { moving, normal } = local
-      const orientation = normal === axis ? side : opposite[moving]
+      const actual = normal === axis && !orientation ? side : opposite[moving]
       a.collapsed = {
-        side: orientation,
+        side: actual,
         ratio: span(a.rect, normal) / size(s, normal),
-        ...(opposite[orientation] === moving ? {} : { edge: moving }),
+        ...(opposite[actual] === moving ? {} : { edge: moving }),
       }
       resizeStrip(s, a, moving, a.rect[opposite[moving]] + (moving === end(normal) ? width : -width), m)
       return
@@ -348,7 +378,15 @@ export function collapse(s: Layout, a: Area, m: Metrics) {
   while (s.areas.some((b) => b.id === 'D' + index)) index++
   const b = empty('D' + index, { ...a.rect }, { side })
   a.collapsed = { side, ratio: ratio / 2 }
-  if (span(a.rect, axis) <= width) throw Error('Недостаточно места для полосы')
+  if (span(a.rect, axis) <= width) {
+    // Partition first, then project both slots onto the scrollable plane.
+    const mid = Math.floor((a.rect[edge] + a.rect[side]) / 2)
+    a.rect[edge] = mid
+    b.rect[side] = mid
+    s.areas.push(b)
+    Object.assign(s, reflowStrips(s, m))
+    return
+  }
   a.rect[edge] = a.rect[side] + (edge === end(axis) ? width : -width)
   b.rect[side] = a.rect[edge]
   s.areas.push(b)

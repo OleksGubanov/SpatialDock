@@ -1,4 +1,11 @@
-import { horizontal, sideOf, type Area, type Mode, type Side } from '../core/index.js'
+import {
+  horizontal,
+  sideOf,
+  type Area,
+  type Mode,
+  type Side,
+  type ControllerPositions,
+} from '../core/index.js'
 import { type Appearance, icon, type IconName, type IconFactory } from '../themes/index.js'
 export interface Content {
   id: string
@@ -40,6 +47,7 @@ export interface Palette {
   padding?: number
 }
 export interface Context {
+  positions?: ControllerPositions
   vertical: NonNullable<Appearance['vertical']>
   showCollapse: boolean
   doc: Document
@@ -103,11 +111,13 @@ export function measure(root: HTMLElement) {
     border = read('border-width', 1)
   const depth = Math.max(hit + 4, read('notch-depth', 32)),
     shoulder = radius + padding
-  const strip = Math.max(depth + gap, read('collapsed-thickness', 36))
-  const along = 2 * (corner + shoulder) + gap + 6 * hit + 5 * space + 12
+  const interactive = hit + gap + 2 * Math.max(2, padding)
+  const strip = Math.max(interactive, depth + gap, read('collapsed-thickness', 36))
+  const along = interactive
   const across = Math.max(64, depth + gap + 2 * border + 16)
   return {
     hit,
+    interactive,
     iconSize,
     cornerGap: read('corner-clearance', 0),
     cornerRadius: read('corner-rounding', 0),
@@ -169,11 +179,33 @@ export function notch(
   width: number,
   height: number,
   m: Sizing,
+  last?: DOMStringMap,
 ) {
   const folded = !!a.collapsed && !mode
-  const side = folded ? sideOf(a) : a.control.side
+  const key = folded ? 'collapsed' : 'expanded'
+  const pref = a.positions?.[key] ?? c.positions?.[key] ?? a.control
+  let side = folded ? sideOf(a) : pref.side
+  const available = (k: Side) => (horizontal(k) ? width : height)
+  const basic = 2 * m.corner + 2 * m.shoulder + 3 * m.hit + 2 * m.space + 12
+  const alternate = horizontal(side)
+    ? pref.align === 'end'
+      ? 'right'
+      : 'left'
+    : pref.align === 'end'
+      ? 'bottom'
+      : 'top'
+  const margin = Math.max(2, m.space)
+  const rotated = last?.side === alternate
+  if (
+    !folded &&
+    available(side) < basic + (rotated ? margin : 0) &&
+    available(alternate) > available(side) + (rotated ? -margin : margin)
+  ) {
+    side = alternate
+  }
   const vertical = !horizontal(side)
-  const { align, order, display } = a.control
+  const { align } = pref
+  const { order, display } = a.control
   const orientation = c.vertical
   const host = el(c.doc, 'div', 'sd-notch')
   host.dataset.vertical = String(vertical)
@@ -187,7 +219,7 @@ export function notch(
     a.content ??
     'Док ' + (/^[a-f0-9]{8}-/.test(a.id) ? a.id.slice(0, 4).toUpperCase() : a.id)
   const grip = button(c, 'grip', 'Перенести док', 'grip')
-  grip.disabled = !!mode || folded
+  grip.disabled = !!mode
   const selector = button(c, 'selector', name, 'empty', current?.icon)
   selector.disabled = !c.registry.size || !!a.child
   selector.setAttribute('aria-haspopup', 'dialog')
@@ -203,13 +235,51 @@ export function notch(
   menu.setAttribute('aria-haspopup', 'dialog')
   const { hit, space, corner, shoulder, border } = m
   const limit = (vertical ? height : width) - corner * 2 - shoulder * 2
-  const fixed = c.showCollapse ? 4 : 3
+  const extent = available(side)
+  const minor = vertical ? width : height
+  const room = limit - 12
+  const fullCount = 3 + Number(c.showCollapse) + a.pins.length
+  // Shrink immediately on overflow, grow only after clearing a small margin.
+  const previous = ['unified', 'minimal', 'compact', 'full'].indexOf(last?.density ?? 'full')
+  const buffer = (rank: number) => (previous < rank ? margin : 0)
+  const density =
+    room >= fullCount * hit + (fullCount - 1) * space + buffer(3) + (display === 'icon' ? 0 : hit)
+      ? 'full'
+      : room >= 3 * hit + 2 * space + buffer(2)
+        ? 'compact'
+        : extent >= 2 * corner + 2 * hit + space + 4 + buffer(1)
+          ? 'minimal'
+          : 'unified'
+  host.dataset.density = density
+  if (density === 'minimal' || density === 'unified') {
+    const one = density === 'unified'
+    if (one) {
+      menu.dataset.unified = ''
+      menu.title = name
+      menu.setAttribute('aria-label', name + ' · Команды дока')
+      menu.oncontextmenu = (e) => {
+        e.preventDefault()
+        menu.click()
+      }
+    }
+    row.append(...(one ? [menu] : order === 'reverse' ? [menu, grip] : [grip, menu]))
+    const length = one ? hit + 4 : 2 * hit + space + 4
+    const depth = Math.min(minor, m.depth)
+    const pad = Math.min(corner, (extent - length) / 2)
+    const at = align === 'start' ? pad : align === 'end' ? extent - length - pad : (extent - length) / 2
+    if (vertical) box(host, side === 'left' ? 0 : width - depth, at, depth, length)
+    else box(host, at, side === 'top' ? 0 : height - depth, length, depth)
+    host.append(shape(c, side, length, depth, 1).svg, row)
+    return { host, side, depth, reusable: Infinity }
+  }
+  const show = c.showCollapse && room >= 4 * hit + 3 * space
+  const fixed = show ? 4 : 3
   const capacity = limit - fixed * hit - (fixed - 1) * space - 12
   const pinCount = Math.max(0, Math.min(a.pins.length, Math.floor(capacity / (hit + space))))
   const hidden = pinCount < a.pins.length
   const textRoom = capacity - pinCount * (hit + space)
   const sideways = vertical && orientation === 'horizontal'
-  let depth = m.depth
+  let depth = Math.min(minor, m.depth)
   let natural = c.widths.get(name)
   if (natural === undefined) {
     const label = el(c.doc, 'span', 'sd-title', name)
@@ -247,7 +317,7 @@ export function notch(
   selector.append(caret)
   const selSize = text + (text && textOnly ? 4 : hit) + 12
   if (sideways && text) {
-    depth = Math.max(depth, selSize + 2 * m.padding)
+    depth = Math.min(width, Math.max(depth, selSize + 2 * m.padding))
     selector.style.width = px(selSize)
   } else {
     if (vertical) selector.style.flexDirection = 'column'
@@ -260,17 +330,16 @@ export function notch(
     btn.setAttribute('aria-pressed', String(a.content === id))
     return btn
   })
-  if (hidden) {
+  if (hidden && pinCount > 0) {
     const overflow = button(c, 'pins', 'Все закрепления', 'pins')
     overflow.setAttribute('aria-haspopup', 'dialog')
     pins.push(overflow)
   }
-  const controls = [grip, selector, ...pins, ...(c.showCollapse ? [collapse] : []), menu]
+  const controls = [grip, selector, ...pins, ...(show ? [collapse] : []), menu]
   if (order === 'reverse') controls.reverse()
   row.append(...controls)
   const length =
     (controls.length - 1) * (hit + space) + (sideways && text ? hit : selSize) + 2 * shoulder
-  const extent = vertical ? height : width
   const offset =
     align === 'start' ? corner : align === 'end' ? extent - corner - length : (extent - length) / 2
   if (vertical) box(host, side === 'left' ? 0 : width - depth, offset, depth, length)
@@ -296,6 +365,7 @@ export function notch(
     }
     return { host, side, depth, reusable: base + 2 * corner + 30, resizeTitle }
   }
-  const reusable = !sideways && !hidden && full ? length + corner * 2 : Infinity
+  const reusable =
+    !sideways && !hidden && full && density === 'full' && side === 'top' ? length + corner * 2 : Infinity
   return { host, side, depth, reusable }
 }

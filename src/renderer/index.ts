@@ -48,6 +48,8 @@ import {
   sides,
   span,
   type Area,
+  type ControllerPositions,
+  validPosition,
   type Algorithm,
   type Command,
   type Guard,
@@ -73,7 +75,16 @@ import { Popup } from './popup.js'
 import { appearanceRules, type Appearance, type IconFactory, type IconName } from '../themes/index.js'
 export type { PaletteSection } from './controls.js'
 export type { Content, Palette }
+export { positionPicker } from './position.js'
+function positions(value: ControllerPositions = {}) {
+  ensure(
+    Object.entries(value).every(([k, p]) => ['expanded', 'collapsed'].includes(k) && validPosition(p)),
+    'Некорректная позиция контроллера',
+  )
+  return structuredClone(value)
+}
 export interface Options {
+  controllerPositions?: ControllerPositions
   algorithm?: Algorithm
   showCollapse?: boolean
   appearance?: Appearance
@@ -188,6 +199,7 @@ export class DockRenderer {
     )
       throw Error('Повтор или пустой тип содержимого')
     this.c = {
+      positions: positions(options.controllerPositions),
       doc,
       vertical: options.appearance?.vertical ?? 'rotated',
       showCollapse: options.showCollapse ?? false,
@@ -321,6 +333,14 @@ export class DockRenderer {
   get isDragging(): boolean {
     return this.gestures.busy || Array.from(this.views.values()).some((v) => v.child?.isDragging)
   }
+  setControllerPositions(value: ControllerPositions = {}) {
+    const next = positions(value)
+    for (const r of this.family) {
+      r.options.controllerPositions = next
+      r.c.positions = next
+      r.render()
+    }
+  }
   setSegmentModifier(key: ResizeModifier = 'Alt') {
     ensure(['Alt', 'Shift', 'Control', 'Meta'].includes(key), 'Неизвестный модификатор сегмента')
     for (const r of this.family) r.options.segmentModifier = key
@@ -443,13 +463,13 @@ export class DockRenderer {
   }
   private fitViewport() {
     if (this.destroyed || !this.root.clientWidth || !this.root.clientHeight) return
-    const { along, across, strip, corner, cornerSize, cornerHit, gap, depth, radius } = measure(
-      this.root,
-    )
+    const { interactive, along, across, strip, corner, cornerSize, cornerHit, gap, depth, radius } =
+      measure(this.root)
     this.root.style.setProperty('--sd-effective-corner', px(corner))
     this.fitting = true
     try {
       this.core.viewport(this.root.clientWidth, this.root.clientHeight, {
+        interactive,
         along,
         across,
         strip,
@@ -490,6 +510,21 @@ export class DockRenderer {
     if (this.destroyed) return { ok: false, reason: 'Renderer уничтожен' }
     if (cmd.type === 'split' && this.options.onSplit)
       cmd = { ...cmd, content: this.options.onSplit(area(this.core.layout, cmd.id)) }
+    if (cmd.type === 'collapse' && !cmd.preferredSide && this.c.positions?.collapsed) {
+      const { side, align } = this.c.positions.collapsed
+      // A corner preference also breaks ties on the perpendicular axis.
+      const preferredSide =
+        cmd.orientation === 'vertical' && horizontal(side)
+          ? align === 'end'
+            ? 'right'
+            : 'left'
+          : cmd.orientation === 'horizontal' && !horizontal(side)
+            ? align === 'end'
+              ? 'bottom'
+              : 'top'
+            : side
+      cmd = { ...cmd, preferredSide }
+    }
     const result = this.core.execute(cmd)
     if (!result.ok) this.error(result.reason)
     return result
@@ -527,19 +562,32 @@ export class DockRenderer {
           }
         },
         (name) => this.enabled(a, name),
+        (positions) => {
+          this.editing = true
+          try {
+            const r = this.run({ type: 'positions', id, positions })
+            if (r.ok) a.positions = area(r.layout, id).positions
+          } finally {
+            this.editing = false
+          }
+        },
       )
       this.activity.popup(this.root, id)
     } else this.act(a, key, b.dataset.content)
   }
   private enabled(a: Area, key: string) {
+    if (key === 'selector' || key === 'pins')
+      return this.allowed('replaceContentReference', a.id) || this.allowed('pin', a.id)
     const type =
       key === 'horizontal' || key === 'vertical'
         ? 'split'
-        : key === 'collapse' && a.collapsed
-          ? 'restore'
-          : key === 'maximize' && this.core.mode
-            ? 'exit'
-            : (key as Action)
+        : key === 'collapseVertical'
+          ? 'collapse'
+          : key === 'collapse' && a.collapsed
+            ? 'restore'
+            : key === 'maximize' && this.core.mode
+              ? 'exit'
+              : (key as Action)
     const caps = a.rules?.capabilities
     if (
       (type === 'split' && caps?.split === false) ||
@@ -561,8 +609,15 @@ export class DockRenderer {
       case 'vertical':
         this.run({ type: 'split', id, side: key === 'vertical' ? 'right' : 'bottom', newId: makeId() })
         break
+      case 'collapseVertical':
+        this.run({ type: 'collapse', orientation: 'vertical', id })
+        break
       case 'collapse':
-        this.run({ type: a.collapsed ? 'restore' : 'collapse', id })
+        this.run(
+          a.collapsed
+            ? { type: 'restore', id }
+            : { type: 'collapse', id, orientation: value === 'horizontal' ? 'horizontal' : undefined },
+        )
         break
       case 'maximize':
       case 'focus':
@@ -1124,6 +1179,7 @@ export class DockRenderer {
         ? Math.max(this.root.clientHeight, focus ? 0 : horizontal(a.control.side) ? m.across : m.along)
         : span(r, 'y')
     box(wrapper, mode ? 0 : r.left, mode ? 0 : r.top, width, height)
+    const last = frame.querySelector<HTMLElement>(':scope > .sd-notch')?.dataset
     for (const node of wrapper.querySelectorAll(
       ':scope > .sd-corner,:scope > .sd-edge,:scope > .sd-frame > .sd-notch',
     ))
@@ -1162,6 +1218,7 @@ export class DockRenderer {
     Object.assign(host.style, { inset: px(inset) })
     v.reusable = undefined
     v.resizeTitle = undefined
+    let actualSide = barSide
     let panelDepth = 0
     if (!focus && !wrapper.dataset.flight) {
       const {
@@ -1170,7 +1227,7 @@ export class DockRenderer {
         resizeTitle,
         side,
         depth,
-      } = notch(this.c, a, mode, frame, width - m.gap, height - m.gap, m)
+      } = notch(this.c, a, mode, frame, width - m.gap, height - m.gap, m, last)
       if (this.options.canCommand || a.rules)
         for (const btn of control.querySelectorAll<HTMLButtonElement>('button')) {
           const key = btn.dataset.action
@@ -1183,15 +1240,21 @@ export class DockRenderer {
               a.rules?.capabilities?.move === false ||
               (!this.allowed('dock', a.id) && !this.allowed('move', a.id))
         }
+      if (control.dataset.density === 'unified') {
+        // Keep the single button clear of corner drag targets.
+        const free = Math.max(0, Math.floor((Math.min(width, height) - m.hit - 2) / 2))
+        wrapper.style.setProperty('--sd-effective-corner', px(Math.min(hit, free)))
+      }
       frame.append(control)
       v.reusable = reusable
       v.resizeTitle = resizeTitle
       panelDepth = depth
+      actualSide = side
       host.style[side] = px(depth + inset)
     }
     if (integrated) {
       const cut = (side1: string, side2: string) => {
-        const depth = side1 === a.control.side || side2 === a.control.side ? panelDepth : 0
+        const depth = side1 === actualSide || side2 === actualSide ? panelDepth : 0
         return px(Math.max(0, diagonal - 2 * inset - depth))
       }
       const tl = cut('top', 'left'),
@@ -1263,6 +1326,7 @@ export class DockRenderer {
       m,
       mode,
       this.c.showCollapse,
+      this.c.positions,
       this.c.vertical,
       this.options.appearance?.cornerStyle,
       mode && [this.root.clientWidth, this.root.clientHeight],
@@ -1282,6 +1346,7 @@ export class DockRenderer {
           r.right === s.width,
           r.bottom === s.height,
           a.control,
+          a.positions,
           a.rules,
           a.pins,
           a.content,
@@ -1295,6 +1360,9 @@ export class DockRenderer {
         Math.min(span(r, 'x'), span(r, 'y')) >=
           Math.max(2 * m.cornerHit + 2, 3 * m.edgeHit, m.gap + m.depth + 2 * m.border) &&
         v?.reusable !== undefined &&
+        !a.positions &&
+        !this.c.positions?.expanded &&
+        !a.collapsed &&
         a.control.side === 'top' &&
         a.control.align === 'start' &&
         !v.wrapper.dataset.flight &&
@@ -1392,13 +1460,14 @@ export class DockRenderer {
       const buttons = this.views
         .get(focusOwner ?? '')
         ?.frame.querySelectorAll<HTMLButtonElement>(':scope > .sd-notch button')
-      ;[...(buttons ?? [])]
-        .find(
-          (b) =>
-            b.dataset.action === (action === 'exit' ? 'menu' : action) &&
-            b.dataset.content === active?.dataset.content,
-        )
-        ?.focus({ preventScroll: true })
+      const match = [...(buttons ?? [])].find(
+        (b) =>
+          b.dataset.action === (action === 'exit' ? 'menu' : action) &&
+          b.dataset.content === active?.dataset.content,
+      )
+      ;(match ?? [...(buttons ?? [])].find((b) => b.dataset.action === 'menu'))?.focus({
+        preventScroll: true,
+      })
     }
     const key = JSON.stringify(mode)
     if (this.modeKey !== key) {

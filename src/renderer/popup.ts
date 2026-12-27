@@ -1,6 +1,7 @@
+import { positionPicker } from './position.js'
 import { customize } from './customize.js'
 import { sections } from './sections.js'
-import { type Area, type Control, type Mode } from '../core/index.js'
+import { type Area, type ControllerPositions, type Control, type Mode } from '../core/index.js'
 import { type IconName } from '../themes/index.js'
 import { button, el, px, type Context } from './controls.js'
 
@@ -16,6 +17,7 @@ export class Popup {
     private done: () => void,
     private setControl: (patch: Partial<Control>) => void,
     private enabled: (name: string) => boolean,
+    private setPositions: (value: ControllerPositions) => void,
   ) {
     const doc = c.doc
     this.events = new doc.defaultView!.AbortController()
@@ -166,22 +168,29 @@ export class Popup {
       b.disabled = disabled || !this.enabled(key)
       b.append(el(this.c.doc, 'span', '', name))
       b.onclick = () => {
+        if (key === 'selector' || key === 'pins') {
+          this.node.replaceChildren()
+          this.node.classList.remove('sd-menu')
+          this.palette(key === 'pins')
+          this.position()
+          this.node.querySelector<HTMLElement>('input,button:enabled')?.focus()
+          return
+        }
         this.close()
-        this.action(key)
+        this.action(key, key === 'collapse' ? 'horizontal' : undefined)
       }
       actions.append(b)
     }
     const sep = () => actions.append(el(this.c.doc, 'div', 'sd-sep'))
     const locked = !!mode || !!this.a.collapsed
-    item('horizontal', 'Разделить горизонтально', 'horizontal', locked)
     item('vertical', 'Разделить вертикально', 'vertical', locked)
+    item('horizontal', 'Разделить горизонтально', 'horizontal', locked)
     sep()
-    item(
-      'collapse',
-      this.a.collapsed ? 'Развернуть док' : 'Свернуть док',
-      this.a.collapsed ? 'restore' : 'collapse',
-      !!mode,
-    )
+    if (this.a.collapsed) item('collapse', 'Развернуть док', 'restore', !!mode)
+    else {
+      item('collapseVertical', 'Свернуть вертикально', 'collapse', !!mode)
+      item('collapse', 'Свернуть горизонтально', 'collapse', !!mode)
+    }
     item('maximize', mode ? 'Вернуть раскладку' : 'Увеличить зону', mode ? 'unmaximize' : 'maximize')
     item('focus', 'Сфокусироваться на зоне', 'focus')
     sep()
@@ -190,10 +199,41 @@ export class Popup {
     item('newWindow', 'Открыть в новом окне', 'empty', !!mode)
     sep()
     item('close', 'Закрыть док', 'close', !!mode)
+    if (this.anchor.closest<HTMLElement>('.sd-notch')?.dataset.density !== 'full') {
+      sep()
+      item('selector', 'Редакторы', 'empty', !!this.a.child || !this.c.registry.size)
+      item('pins', 'Закреплённые редакторы', 'pins', !this.a.pins.length || !!this.a.child)
+    }
     const panel = customize(this.c.doc, this.a, this.setControl)
     if (!this.enabled('control'))
       for (const el of panel.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('select,button'))
         el.disabled = true
+    const details = el(this.c.doc, 'details', 'sd-positions')
+    details.append(el(this.c.doc, 'summary', '', 'Позиции панели'))
+    for (const key of ['expanded', 'collapsed'] as const) {
+      const label = key === 'expanded' ? 'Expanded' : 'Collapsed'
+      const inherited = this.c.positions?.[key] ?? this.a.control
+      const picker = positionPicker(this.c.doc, label, this.a.positions?.[key] ?? inherited, (p) => {
+        this.setPositions({ ...this.a.positions, [key]: p })
+        refresh()
+      })
+      const reset = el(this.c.doc, 'button', 'sd-item', 'Наследовать')
+      const refresh = () => {
+        picker.select(this.a.positions?.[key] ?? inherited)
+        reset.disabled = !this.a.positions?.[key] || !this.enabled('positions')
+      }
+      reset.onclick = () => {
+        const prefs = { ...this.a.positions }
+        delete prefs[key]
+        this.setPositions(prefs)
+        refresh()
+      }
+      refresh()
+      if (!this.enabled('positions')) picker.group.inert = true
+      details.append(el(this.c.doc, 'div', 'sd-group', label), picker.group, reset)
+    }
+    details.ontoggle = () => this.position()
+    panel.append(details)
     this.node.append(panel)
   }
   private palette(onlyPins: boolean) {

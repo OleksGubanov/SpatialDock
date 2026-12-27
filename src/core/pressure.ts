@@ -65,13 +65,14 @@ export function compress(
   for (const a of s.areas) {
     const spanNow = span(a.rect, axis)
     const fixed = sizeLocked(a, axis) || a.rules?.capabilities?.resize === false
-    const normal = axisOf(sideOf(a)) === axis
+    const normal =
+      axisOf(sideOf(a)) === axis || (!!m.interactive && !a.collapsed && upstream.get(a) === root)
     const strip = thickness(a, m)
     const min = minimum(a, axis, m)
     const toStrip = upstream.get(a) === root && Math.abs(value - origin) >= spanNow - strip
     const fold = normal && a.rules?.capabilities?.collapse !== false && (min <= strip + 1 || toStrip)
     // A fixed downstream dock can translate, but never donate pixels.
-    const limit = fixed ? spanNow : fold ? strip : min
+    const limit = fixed ? spanNow : fold && spanNow >= strip ? strip : min
     if (downstream.get(a) === root && fixed && Math.round(value) !== origin)
       throw Error('Размер соседнего дока закреплён')
     links[upstream.get(a)!].push({
@@ -126,9 +127,18 @@ export function compress(
   const shift = cuts.map(() => 0)
   shift[root] = Math.min(capacity[root], Math.max(0, sign * (target - origin)))
   if (!shift[root]) return
+  // A strip stays closed until the proposed opening fits its editor.
+  for (const a of groups[root].keys()) {
+    if (!a.collapsed || axisOf(a.collapsed.side) !== axis || downstream.get(a) !== root) continue
+    const open = { ...a, collapsed: undefined }
+    if (span(a.rect, axis) + shift[root] < minimum(open, axis, m)) return
+  }
   const pointed = links[root].find(
     ({ dock, spare }) =>
-      spare > 0 && dock.rect[lo] <= grab && grab < dock.rect[hi] && axisOf(sideOf(dock)) === axis,
+      spare > 0 &&
+      dock.rect[lo] <= grab &&
+      grab < dock.rect[hi] &&
+      (!!m.interactive || axisOf(sideOf(dock)) === axis),
   )
   for (const k of order) {
     if (!shift[k]) continue

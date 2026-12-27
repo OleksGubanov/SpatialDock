@@ -1,6 +1,10 @@
-# SpatialDock 26.6.0
+# SpatialDock 26.7.0
 
-[Открыть демо](https://oleksgubanov.github.io/SpatialDock/) · [Проверки и сборка](https://github.com/OleksGubanov/SpatialDock/actions/workflows/ci.yml) · [Подключить библиотеку](docs/API.md) · [Проверка 26.6.0](docs/26.6.0/ACCEPTANCE.md)
+В 26.7.0 откройте «Позиции панели» и задайте положения для двух состояний. Сожмите область до одной кнопки. Щелчок открывает меню, перетаскивание переносит док. В меню проверьте оба направления сворачивания и восстановление после переноса.
+
+[Обновление SDK](docs/26.7.0/INTEGRATION.md) · [F20–F29](docs/26.7.0/SPEC.md)
+
+[Открыть демо](https://oleksgubanov.github.io/SpatialDock/) · [Проверки и сборка](https://github.com/OleksGubanov/SpatialDock/actions/workflows/ci.yml) · [Подключить библиотеку](docs/API.md) · [Проверка 26.7.0](docs/26.7.0/ACCEPTANCE.md)
 
 Библиотека раскладки прямоугольных областей для браузера на TypeScript. Поддерживает Т-образные пересечения и раскладки без сквозного разреза. Встроенных редакторов нет. Внешнее приложение поставляет DOM-узлы и хранит данные.
 

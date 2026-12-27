@@ -17,6 +17,9 @@ import {
   start,
   validate,
   type Area,
+  type ControllerPositions,
+  opposite,
+  thickness,
   type Algorithm,
   type Control,
   type Layout,
@@ -56,7 +59,9 @@ export type Command =
     }
   | { type: 'close' | 'detach'; id: string; replacement: string }
   | { type: 'attach'; id: string; item: Area; side: Side; replace?: boolean }
-  | { type: 'collapse' | 'restore' | 'maximize' | 'focus'; id: string }
+  | { type: 'positions'; id: string; positions: ControllerPositions }
+  | { type: 'collapse'; id: string; orientation?: 'vertical' | 'horizontal'; preferredSide?: Side }
+  | { type: 'restore' | 'maximize' | 'focus'; id: string }
   | { type: 'restoreMaximized' | 'exit' | 'undo' | 'redo' }
   | { type: 'control'; id: string; patch: Partial<Control>; group?: string }
   | { type: 'pin'; id: string; content: string; pinned: boolean }
@@ -76,7 +81,10 @@ function change(s: Layout, cmd: Command, m: Metrics, algorithm: Algorithm) {
     const b = area(s, cmd.target)
     if (cmd.type === 'swap') checkAction(b, cmd)
     ensure(a !== b, 'Выберите другой док')
-    ensure(!a.collapsed && !b.collapsed, 'Сначала разверните оба дока')
+    ensure(
+      (!a.collapsed || cmd.type === 'move' || cmd.type === 'dock') && !b.collapsed,
+      'Сначала разверните оба дока',
+    )
   }
   if (cmd.type === 'close' || cmd.type === 'detach')
     ensure(cmd.replacement !== cmd.id, 'Для пустого дока нужен новый ID')
@@ -84,6 +92,9 @@ function change(s: Layout, cmd: Command, m: Metrics, algorithm: Algorithm) {
     ensure(
       [
         'restore',
+        'move',
+        'dock',
+        'positions',
         'configure',
         'resize',
         'snap',
@@ -125,6 +136,18 @@ function change(s: Layout, cmd: Command, m: Metrics, algorithm: Algorithm) {
     case 'dock': {
       const b = area(s, cmd.target)
       remove(s, a, m)
+      if (a.collapsed) {
+        const axis = axisOf(cmd.side),
+          depth = thickness(a, m)
+        ensure(span(b.rect, axis) >= minimum(b, axis, m) + depth, 'Нет места для полосы у этой стороны')
+        a.rect = { ...b.rect }
+        const cut = b.rect[cmd.side] + (cmd.side === start(axis) ? depth : -depth)
+        a.rect[opposite[cmd.side]] = cut
+        b.rect[cmd.side] = cut
+        a.collapsed = { side: cmd.side, ratio: a.collapsed.ratio }
+        s.areas.push(a)
+        break
+      }
       const axis = axisOf(cmd.side),
         k = cmd.fraction ?? 0.5
       ensure(k > 0 && k < 1, 'Доля должна быть между нулём и единицей')
@@ -222,8 +245,22 @@ function change(s: Layout, cmd: Command, m: Metrics, algorithm: Algorithm) {
         cmd.type === 'resize' ? cmd.along : undefined,
       )
       break
+    case 'positions':
+      if (Object.keys(cmd.positions).length) a.positions = structuredClone(cmd.positions)
+      else delete a.positions
+      break
     case 'collapse':
-      collapse(s, a, m)
+      ensure(
+        cmd.orientation === undefined ||
+          cmd.orientation === 'vertical' ||
+          cmd.orientation === 'horizontal',
+        'Неизвестная ориентация полосы',
+      )
+      ensure(
+        cmd.preferredSide === undefined || sides.includes(cmd.preferredSide),
+        'Неизвестная сторона полосы',
+      )
+      collapse(s, a, m, cmd.orientation, cmd.preferredSide)
       break
     case 'restore':
       restore(s, a, m)
@@ -320,6 +357,11 @@ export class DockCore {
   ) {
     this.setAlgorithm(algorithm)
     this.metrics = { ...defaults, ...metrics }
+    ensure(
+      metrics.interactive === undefined ||
+        (Number.isSafeInteger(metrics.interactive) && metrics.interactive > 0),
+      'Некорректный минимум управления',
+    )
     this.w = initial.width
     this.h = initial.height
     this.source = fit(migrate(initial, this.metrics), this.w, this.h, this.metrics)
@@ -395,6 +437,7 @@ export class DockCore {
     ensure(
       Object.values(m).every((x) => Number.isSafeInteger(x) && x >= 0) &&
         m.strip > 0 &&
+        (m.interactive === undefined || m.interactive > 0) &&
         m.along > 0 &&
         m.across > 0,
       'Некорректные метрики',
@@ -446,7 +489,6 @@ export class DockCore {
       ensure(!this.active, 'Выйдите из временного режима')
       const layout = this.layout,
         source = area(layout, id)
-      ensure(!source.collapsed, 'Сначала разверните док')
       ensure(source.rules?.capabilities?.move !== false, 'Перенос запрещён')
       remove(layout, source, this.metrics)
       validate(layout, this.metrics)
