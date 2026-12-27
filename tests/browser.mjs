@@ -61,7 +61,7 @@ try {
   await panels().first().waitFor()
   assert.equal(await panels().count(), 1)
   await shot('single-dark')
-  assert.equal(await p.locator('meta[name=spatialdock-version]').getAttribute('content'), '26.8.2')
+  assert.equal(await p.locator('meta[name=spatialdock-version]').getAttribute('content'), '26.8.3')
   assert.equal(await action(panel('A'), 'collapse').count(), 0)
   await p.locator('#settings').click()
   await p.locator('[name=showCollapse]').check()

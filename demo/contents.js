@@ -1,4 +1,4 @@
-// Intentionally blank views. This registry lives in the host, outside the library.
+// Blank views and one geometry inspector. This registry lives in the host, outside the library.
 import { t } from './language.js'
 const groups = [
   [
@@ -45,6 +45,7 @@ const groups = [
       ['tasks', 'Задачи', 'M3 5l2 2 3-4M10 6h7M3 14l2 2 3-4M10 15h5'],
       ['time', 'Таймер', 'M17 11a7 7 0 1 1-14 0 7 7 0 1 1 14 0M10 11l3-4M8 2h4M15 5l2-2'],
       ['color', 'Цвет', 'M13 3l4 4-9 9-5 1 1-5zM11 5l4 4M3 17h14'],
+      ['geometry', 'Геометрия редактора', 'M2 3h16v14H2zM2 8h16M8 3v5M12 3v5'],
       ['text', 'Текст', 'M3 7V3h14v4M10 3v14M7 17h6'],
     ],
   ],
@@ -72,7 +73,12 @@ export const contents = groups.flatMap(([category, types]) =>
       return t(category)
     },
     icon: (doc) => graphic(doc, path),
-    create: ({ doc }) => doc.createElement('div'),
+    fullArea: id === 'geometry',
+    create: ({ doc }) => {
+      const node = doc.createElement('div')
+      if (id === 'geometry') node.className = 'geometry-editor'
+      return node
+    },
   })),
 )
 export const palette = {

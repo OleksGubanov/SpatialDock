@@ -11,6 +11,8 @@ import {
 } from '../core/index.js'
 import { type Appearance, icon, type IconName, type IconFactory } from '../themes/index.js'
 export interface Content {
+  /** Opt in to drawing beside the controller using ContentGeometry. */
+  fullArea?: boolean
   id: string
   name: string
   icon?: IconFactory
@@ -105,7 +107,7 @@ export function measure(root: HTMLElement) {
     return Number.isFinite(n) ? Math.round(n) : fallback
   }
   const iconSize = read('icon-size', 15),
-    hit = Math.max(read('hit', 22), iconSize + 4),
+    hit = Math.max(read('hit', 22), iconSize + 4, read('handle-size', 14) + 4),
     gap = read('gap', 4),
     padding = read('padding', 5),
     angle = Math.max(0, Math.min(45, read('notch-angle', 10)))
@@ -162,6 +164,25 @@ export function box(e: HTMLElement, x: number, y: number, w: number, h: number) 
   Object.assign(e.style, { left: px(x), top: px(y), width: px(w), height: px(h) })
 }
 
+// The inner arc reaches furthest into the row at its bottom corner.
+// Measure the inside of the stroke there, in the same coordinates as shape().
+function clearance(m: Sizing, depth: number, compact: boolean) {
+  const h = depth - m.border
+  const run = Math.min(h * Math.tan((m.angle * Math.PI) / 180), compact ? 2 : m.shoulder)
+  const angle = Math.atan2(run, h)
+  const radius = Math.min(m.radius, h / 2)
+  const tangent = radius * Math.tan(Math.PI / 4 - angle / 2)
+  const stroke = m.border / 2
+  const y = (depth + m.hit) / 2 - stroke
+  const dy = y - (h - radius)
+  const inner = Math.max(0, radius - stroke)
+  const x =
+    dy > inner * Math.sin(angle)
+      ? run + 2 * tangent - Math.sqrt(Math.max(0, inner * inner - dy * dy))
+      : tangent + y * Math.tan(angle) + stroke / Math.cos(angle)
+  return Math.max(compact ? m.padding : m.shoulder, Math.ceil(stroke + x))
+}
+
 // Draw one half in top-edge coordinates, then reflect it. A fixed radius
 // needs different tangent distances at an inside and an outside shoulder.
 function shape(
@@ -188,7 +209,7 @@ function shape(
   // Leave room for the hit targets on very short controllers.
   const run = Math.min(
     h * Math.tan((m.angle * Math.PI) / 180),
-    compact ? Math.max(0, (length - (one ? m.hit : 2 * m.hit + m.space)) / 2) : m.shoulder,
+    compact ? (one ? Math.max(0, (length - m.hit) / 2) : 2) : m.shoulder,
     half / 2,
   )
   const draw = (closed: boolean) => {
@@ -249,7 +270,13 @@ export function notch(
   const pref = a.positions?.[key] ?? c.positions?.[key] ?? a.control
   let side = folded ? sideOf(a) : pref.side
   const available = (k: Side) => (horizontal(k) ? width : height)
-  const basic = 2 * m.corner + 2 * m.shoulder + 3 * m.hit + 2 * m.space + 12
+  // A heavy frame must leave a complete button inside the controller.
+  const border = Math.max(
+    0,
+    Math.min(m.border, Math.floor((Math.min(width, height, m.depth) - m.hit) / 2)),
+  )
+  m = { ...m, border }
+  const basic = 2 * m.corner + 2 * clearance(m, m.depth, false) + 3 * m.hit + 2 * m.space + 12
   const choice = (vertical: boolean) =>
     orientedPosition(a.positions, key, vertical) ?? orientedPosition(c.positions, key, vertical)
   const alternate = choice(horizontal(side))?.side ?? (horizontal(side) ? 'left' : 'top')
@@ -273,6 +300,8 @@ export function notch(
   const host = el(c.doc, 'div', 'sd-notch')
   host.dataset.vertical = String(vertical)
   host.dataset.side = side
+  host.dataset.align = align
+  host.style.setProperty('--sd-border-width', px(border))
   const row = el(c.doc, 'div', 'sd-controls')
   row.setAttribute('role', 'group')
   row.setAttribute('aria-label', t('Управление доком ') + a.id)
@@ -296,10 +325,13 @@ export function notch(
   collapse.setAttribute('aria-expanded', String(!folded))
   const menu = button(c, 'menu', t('Команды дока'), 'more')
   menu.setAttribute('aria-haspopup', 'dialog')
-  const { hit, space, corner, shoulder, border } = m
-  const limit = (vertical ? height : width) - corner * 2 - shoulder * 2
+  const { hit, space, corner } = m
   const extent = available(side)
   const minor = vertical ? width : height
+  let depth = Math.min(minor, m.depth)
+  let shoulder = clearance(m, depth, false)
+  const pair = 2 * hit + space + 2 * clearance(m, depth, true)
+  const limit = extent - corner * 2 - shoulder * 2
   const room = limit - 12
   const fullCount = 3 + Number(c.showCollapse) + a.pins.length
   // Shrink immediately on overflow, grow only after clearing a small margin.
@@ -310,7 +342,7 @@ export function notch(
       ? 'full'
       : room >= 3 * hit + 2 * space + buffer(2)
         ? 'compact'
-        : extent >= 2 * corner + 2 * hit + space + 4 + buffer(1)
+        : extent >= 2 * corner + pair + buffer(1)
           ? 'minimal'
           : 'unified'
   host.dataset.density = density
@@ -329,8 +361,15 @@ export function notch(
     row.append(...(one ? [menu] : order === 'reverse' ? [menu, grip] : [grip, menu]))
     const tile = one && Math.max(extent, minor) <= 2 * hit + 2 * Math.max(2, m.padding)
     if (tile) host.dataset.tile = ''
-    const length = one ? Math.min(extent, hit + 2 * Math.max(2, m.padding)) : 2 * hit + space + 4
+    const length = one ? Math.min(extent, hit + 2 * Math.max(2, m.padding)) : pair
     const depth = one ? Math.min(minor, length) : Math.min(minor, m.depth)
+    if (one) {
+      // A circular tile can contain a square glyph only up to its inscribed square.
+      const size = Math.min(depth, length)
+      const r = Math.min(m.radius, size / 2)
+      const inside = size - 2 * border - 2 * Math.max(0, r - border) * (1 - Math.SQRT1_2)
+      host.style.setProperty('--sd-icon-size', px(Math.min(m.iconSize, Math.floor(inside))))
+    }
     const pad = Math.min(corner, (extent - length) / 2)
     const at =
       tile || align === 'center'
@@ -338,6 +377,7 @@ export function notch(
         : align === 'start'
           ? pad
           : extent - length - pad
+    if (tile || pad === (extent - length) / 2) host.dataset.align = 'center'
     const across =
       tile || (one && folded)
         ? (minor - depth) / 2
@@ -356,7 +396,6 @@ export function notch(
   const hidden = pinCount < a.pins.length
   const textRoom = capacity - pinCount * (hit + space)
   const sideways = vertical && orientation === 'horizontal'
-  let depth = Math.min(minor, m.depth)
   let natural = c.widths.get(name)
   if (natural === undefined) {
     const label = el(c.doc, 'span', 'sd-title', name)
@@ -372,13 +411,26 @@ export function notch(
   const maxText = sideways
     ? width - 2 * border - 40 - (textOnly ? 4 : hit) - 12
     : textRoom + (textOnly ? hit - 4 : 0)
-  const text =
+  let text =
     display === 'icon' ||
     (vertical && orientation === 'icon') ||
     (folded && sideways) ||
     natural > maxText
       ? 0
       : natural
+  if (sideways && text) {
+    const wide = Math.max(depth, text + (textOnly ? 4 : hit) + 12 + 2 * Math.max(m.padding, border))
+    const wideShoulder = clearance(m, wide, false)
+    if (
+      wide > minor ||
+      (fixed + pinCount) * (hit + space) - space + 2 * (corner + wideShoulder) > extent
+    )
+      text = 0
+    else {
+      depth = wide
+      shoulder = wideShoulder
+    }
+  }
   if (text && textOnly) selector.replaceChildren()
   if (text) {
     const title = el(c.doc, 'span', 'sd-title', name)
@@ -397,7 +449,6 @@ export function notch(
   selector.append(caret)
   const selSize = text + (text && textOnly ? 4 : hit) + 12
   if (sideways && text) {
-    depth = Math.min(width, Math.max(depth, selSize + 2 * m.padding))
     selector.style.width = px(selSize)
   } else {
     if (vertical) selector.style.flexDirection = 'column'

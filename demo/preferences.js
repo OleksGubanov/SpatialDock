@@ -255,6 +255,16 @@ export function preferences(node, state, theme, apply, setTheme, changeLanguage)
   const frame = group('Геометрия доков · px', 'frame')
   for (const key of ['radius', 'interactiveMinimum', 'border', 'gutter']) dimension(frame, key)
   dimension(fields(fold), 'strip')
+  number(
+    fields(fold),
+    'Порог сворачивания, px',
+    'collapseSnapThreshold',
+    () => state,
+    () => 0,
+    0,
+    512,
+    120,
+  )
   fold.lastChild.before(make('output', { id: 'effective-sizes' }))
   const corners = group('Уголки', 'corners')
   corners(

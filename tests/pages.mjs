@@ -1,3 +1,4 @@
+import { checkFinalDemo } from './final-demo.mjs'
 import { chromium } from 'playwright'
 import { mkdir, readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
@@ -19,7 +20,12 @@ try {
     console.log('Live page matches gh-pages/index.html byte for byte', actual.length)
   }
   const meta = await page.locator('meta[name=spatialdock-version]').getAttribute('content')
-  assert.equal(meta, '26.8.2')
+  assert.equal(meta, '26.8.3')
+  const demo = await browser.newPage()
+  demo.on('pageerror', (e) => errors.push(e.message))
+  await demo.goto(page.url())
+  await checkFinalDemo(demo)
+  await demo.close()
   assert.equal(await page.locator('#algorithm').inputValue(), 'proportional')
   const panels = page.locator('.sd-area:visible')
   // Reproduce the owner's gestures against the actual deployed bundle.
@@ -78,7 +84,7 @@ try {
   await page.locator('#redo').click()
   assert.deepEqual(await layoutRects(), preview)
   await page.locator('#undo').click()
-  console.log('Live 26.8.2 H1 Chain anchor + H2 Columns corner merge without Shift, preview, undo, redo')
+  console.log('Live 26.8.3 H1 Chain anchor + H2 Columns corner merge without Shift, preview, undo, redo')
   await page.locator('[data-name=Non-slicing]').click()
   assert.equal(await panels.count(), 5)
   assert.equal(await panels.first().locator('[data-action=collapse]').count(), 0)

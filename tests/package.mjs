@@ -22,13 +22,13 @@ try {
   writeFileSync(
     join(dir, 'typed.ts'),
     `import { DockCore, single, type Layout } from 'spatialdock/core'
-import { DockRenderer, type Options, type Content } from 'spatialdock/renderer'
+import { DockRenderer, type Options, type Content, type ContentGeometry } from 'spatialdock/renderer'
 import { type Appearance } from 'spatialdock/themes'
 import 'spatialdock/themes/base.css'
-const editor:Content={id:'edit',name:'Text',create({doc}){return doc.createElement('textarea')}}
+const editor:Content={id:'edit',name:'Text',fullArea:true,create({doc}){return doc.createElement('textarea')}}
 const layout:Layout=single()
 const appearance:Appearance={cornerStyle:'double-stroke',sizes:{radius:32,interactiveMinimum:40,notchRadius:8,notchAngle:20}}
-const options:Options={appearance, contents:[editor],resizeModifier:'Shift',segmentModifier:'Alt', snapThreshold:7,
+const options:Options={appearance, contents:[editor],resizeModifier:'Shift',segmentModifier:'Alt', snapThreshold:7,collapseSnapThreshold:20,
   doubleClickBoundary:({id,side,along})=>console.log(id,side,along),
   openWindow:{async resolve(req,signal){ if(signal.aborted)return null; return {ready:true,requestId:req.requestId,purpose:req.operation,container:document.body}},release(){}},
   onRendererReplaced({renderer}){renderer.setShowResizeHint(true)}}
@@ -44,6 +44,9 @@ renderer.setControllerStyle({order:'reverse',display:'text'})
 renderer.setControllerPositions({expanded:{side:'top',align:'center'},expandedAlternate:{side:'right',align:'end'}})
 renderer.setSegmentModifier('Control')
 renderer.setSnapThreshold(0)
+renderer.setCollapseSnapThreshold(12)
+const snapshot:ContentGeometry|null=renderer.getContentGeometry('A')
+snapshot?.availableRegions.map(r=>r.right-r.left)
 renderer.destroy()`,
   )
   execFileSync(

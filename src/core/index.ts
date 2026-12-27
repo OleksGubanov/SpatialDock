@@ -356,6 +356,11 @@ export class DockCore {
     { algorithm = 'proportional', ...metrics }: Partial<Metrics> & { algorithm?: Algorithm } = {},
   ) {
     this.setAlgorithm(algorithm)
+    ensure(
+      metrics.collapseSnapThreshold === undefined ||
+        (Number.isSafeInteger(metrics.collapseSnapThreshold) && metrics.collapseSnapThreshold >= 0),
+      'Недопустимый порог',
+    )
     this.metrics = { ...defaults, ...metrics }
     ensure(
       metrics.interactive === undefined ||
@@ -473,7 +478,12 @@ export class DockCore {
       return { layout: fit(next, this.w, this.h, this.metrics), mode: null }
     }
     const guarded = layout.areas.filter((a) => a.rules).map((a) => ({ ...a, rect: { ...a.rect } }))
+    const checkFolds =
+      this.metrics.collapseSnapThreshold && (cmd.type === 'resize' || cmd.type === 'snap')
+        ? layout.areas.filter((a) => !a.collapsed)
+        : []
     change(layout, cmd, this.metrics, this.strategy)
+    for (const a of checkFolds) if (a.collapsed) authorize(this, { type: 'collapse', id: a.id }, true)
     checkEffects(
       cmd.type === 'configure' ? guarded.filter((a) => a.id !== cmd.id) : guarded,
       layout,

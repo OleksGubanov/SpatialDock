@@ -1,3 +1,5 @@
+import { contentGeometry, type ContentGeometry, type PlacementInfo } from './content-geometry.js'
+export type { ContentGeometry } from './content-geometry.js'
 import {
   Adoption,
   type Slot,
@@ -95,6 +97,7 @@ export interface Options {
   resizeModifier?: ResizeModifier
   segmentModifier?: ResizeModifier
   snapThreshold?: number
+  collapseSnapThreshold?: number
   doubleClickBoundary?: BoundaryAction
   showResizeHint?: boolean
   cancelKey?: string
@@ -123,6 +126,8 @@ interface View {
   child?: DockRenderer
   nest?: HTMLElement
   off?: () => void
+  placement?: PlacementInfo
+  icon?: IconFactory
   lastSize?: string
   entering?: boolean
   pendingSize?: boolean
@@ -227,6 +232,11 @@ export class DockRenderer {
       ensure(
         ['Alt', 'Shift', 'Control', 'Meta'].includes(options.segmentModifier),
         'Неизвестный модификатор сегмента',
+      )
+    if (options.collapseSnapThreshold !== undefined)
+      ensure(
+        Number.isSafeInteger(options.collapseSnapThreshold) && options.collapseSnapThreshold >= 0,
+        'Недопустимый порог',
       )
     if (options.snapThreshold !== undefined)
       ensure(Number.isFinite(options.snapThreshold) && options.snapThreshold >= 0, 'Недопустимый порог')
@@ -388,6 +398,13 @@ export class DockRenderer {
     ensure(['Alt', 'Shift', 'Control', 'Meta'].includes(key), 'Неизвестный модификатор сегмента')
     for (const r of this.family) r.options.segmentModifier = key
   }
+  setCollapseSnapThreshold(value = 0) {
+    ensure(Number.isSafeInteger(value) && value >= 0, 'Недопустимый порог')
+    for (const r of this.family) {
+      r.options.collapseSnapThreshold = value
+      r.fitViewport()
+    }
+  }
   setSnapThreshold(value?: number) {
     ensure(value === undefined || (Number.isFinite(value) && value >= 0), 'Недопустимый порог')
     for (const r of this.family) r.options.snapThreshold = value
@@ -512,6 +529,9 @@ export class DockRenderer {
     this.fitting = true
     try {
       this.core.viewport(this.root.clientWidth, this.root.clientHeight, {
+        ...(this.options.collapseSnapThreshold === undefined
+          ? {}
+          : { collapseSnapThreshold: this.options.collapseSnapThreshold }),
         interactive,
         along,
         across,
@@ -1164,6 +1184,7 @@ export class DockRenderer {
         this.emit('unmount', { id: a.id, ...v.active })
         v.active.node.remove()
       }
+      v.lastSize = undefined
       v.active = slot
       if (slot) {
         if (slot.node.parentNode !== v.host) v.host.append(slot.node)
@@ -1192,6 +1213,13 @@ export class DockRenderer {
         else delete v.wrapper.dataset.flight
       }
     }
+    for (const [id, v] of this.views) {
+      if (!present.has(id) && v.placement) {
+        v.placement.away = true
+        v.chrome = undefined
+        this.reportSize(id, v.host, true)
+      }
+    }
     this.paint(s, null, true)
     for (const op of this.constraints) op.refresh()
   }
@@ -1201,6 +1229,7 @@ export class DockRenderer {
     if (!preview) delete wrapper.dataset.flight
     const focus = mode?.kind === 'focus'
     const folded = !!a.collapsed && !mode
+    v.placement = { controller: null, occupied: null, collapsed: folded, corner: 0, edge: 0, shape: '' }
     wrapper.hidden = !!mode && mode.id !== a.id
     if (wrapper.hidden) {
       if (!preview) this.mount(v, a)
@@ -1263,6 +1292,7 @@ export class DockRenderer {
     let reserve = hit
     let actualSide = barSide
     let panelDepth = 0
+    const fullArea = !!(!a.child && a.content && this.c.registry.get(a.content)?.fullArea)
     if (!focus && !wrapper.dataset.flight) {
       const {
         host: control,
@@ -1292,11 +1322,53 @@ export class DockRenderer {
       v.reusable = reusable
       panelDepth = depth
       actualSide = side
-      host.style[side] = px(depth + inset)
+      const preference = (key: 'expanded' | 'collapsed') => {
+        const { side, align } = a.positions?.[key] ?? this.c.positions?.[key] ?? a.control
+        return { side, align }
+      }
+      const alternate = (key: 'expanded' | 'collapsed') => {
+        const vertical = horizontal(preference(key).side)
+        return (
+          orientedPosition(a.positions, key, vertical) ??
+          orientedPosition(this.c.positions, key, vertical)
+        )
+      }
+      v.placement.controller = {
+        side,
+        align: control.dataset.align as Control['align'],
+        mode: control.dataset.density as NonNullable<ContentGeometry['controller']>['mode'],
+        expandedPosition: preference('expanded'),
+        collapsedPosition: preference('collapsed'),
+        expandedAlternate: alternate('expanded'),
+        collapsedAlternate: alternate('collapsed'),
+      }
+      v.placement.shape = [
+        m.angle,
+        m.radius,
+        m.border,
+        depth,
+        control.style.width,
+        control.style.height,
+      ].join(',')
+      if (fullArea) {
+        const left = parseFloat(control.style.left) - inset,
+          top = parseFloat(control.style.top) - inset
+        v.placement.occupied =
+          control.dataset.tile !== undefined
+            ? { left: 0, top: 0, right: w, bottom: h }
+            : {
+                left,
+                top,
+                right: left + parseFloat(control.style.width),
+                bottom: top + parseFloat(control.style.height),
+              }
+        v.placement.edge = mode ? 0 : Math.max(0, Math.ceil(edgeSize - m.gap / 2 - inset))
+        v.placement.corner = Math.max(v.placement.edge, diagonal, radius, reserve)
+      } else host.style[side] = px(depth + inset)
     }
     if (integrated) {
       const cut = (side1: string, side2: string) => {
-        const depth = side1 === actualSide || side2 === actualSide ? panelDepth : 0
+        const depth = !fullArea && (side1 === actualSide || side2 === actualSide) ? panelDepth : 0
         return px(Math.max(0, diagonal - 2 * inset - depth))
       }
       const tl = cut('top', 'left'),
@@ -1371,16 +1443,20 @@ export class DockRenderer {
     }
     if (!preview) this.mount(v, a)
   }
+  getContentGeometry(id: string): ContentGeometry | null {
+    const v = this.views.get(id)
+    if (!v?.placement || v.entering || this.destroyed) return null
+    return contentGeometry(id, v.host, !!v.pendingSize, v.placement)
+  }
   private reportSize(id: string, host: HTMLElement, preview: boolean) {
     const v = this.views.get(id)
-    if (!v || v.entering) return
-    const width = host.clientWidth,
-      height = host.clientHeight,
-      key = width + 'x' + height
+    if (!v?.placement || v.entering) return
+    const detail = contentGeometry(id, host, preview, v.placement)
+    const key = JSON.stringify([detail.width, detail.height, v.placement])
     if (v.lastSize === key && !(v.pendingSize && !preview)) return
     v.pendingSize = preview
     v.lastSize = key
-    this.emit('resize', { preview, id, host, width, height })
+    this.emit('resize', detail)
   }
   private paint(s: Layout, mode: Mode | null, preview = false) {
     const m = measure(this.root)
@@ -1414,10 +1490,13 @@ export class DockRenderer {
           a.rules,
           a.pins,
           a.content,
+          a.content && this.c.registry.get(a.content)?.name,
+          a.content && this.c.registry.get(a.content)?.fullArea,
           !!a.child,
           a.collapsed?.side,
           v?.wrapper.dataset.flight,
         ])
+      const icon = a.content ? this.c.registry.get(a.content)?.icon : undefined
       const reusable =
         preview &&
         (this.options.appearance?.cornerStyle ?? 'external') === 'external' &&
@@ -1433,7 +1512,7 @@ export class DockRenderer {
         m.frameRadius <= m.corner &&
         m.frameRadius <= Math.min(span(r, 'x'), span(r, 'y')) / 2 - m.gap &&
         span(r, 'x') - m.gap >= v.reusable
-      if (v && v.chrome === key && (v.rect === rect || reusable)) {
+      if (v && v.icon === icon && v.chrome === key && (v.rect === rect || reusable)) {
         if (v.rect !== rect && !mode) {
           box(v.wrapper, r.left, r.top, span(r, 'x'), span(r, 'y'))
           changed.push(v)
@@ -1446,6 +1525,7 @@ export class DockRenderer {
       }
       this.draw(a, s, mode, m, preview)
       const view = this.views.get(a.id)!
+      view.icon = icon
       view.chrome = key
       view.rect = rect
       changed.push(view)

@@ -189,18 +189,25 @@ export function snap(s: Layout, axis: Axis, value: number, threshold: number, ex
 }
 // Moving the near edge can leave the strip on either side of the old
 // rectangle. Keep that edge for Restore without changing the control side.
-export function resized(s: Layout, a: Area, axis: Axis, original: Area['rect'], m: Metrics) {
+export function resized(
+  s: Layout,
+  a: Area,
+  axis: Axis,
+  original: Area['rect'],
+  m: Metrics,
+  adaptive = !!m.interactive,
+) {
   const n = span(a.rect, axis)
   const strip = thickness(a, m)
   if (
-    m.interactive &&
+    adaptive &&
     !a.collapsed &&
     (n !== strip || n >= span(original, axis) || a.rules?.capabilities?.collapse === false)
   )
     return
   let side = sideOf(a)
   if (axisOf(side) !== axis) {
-    if (!m.interactive || a.collapsed || span(a.rect, axis) !== thickness(a, m)) return
+    if (!adaptive || a.collapsed || span(a.rect, axis) !== thickness(a, m)) return
     side = original[start(axis)] !== a.rect[start(axis)] ? end(axis) : start(axis)
   }
   ensure(n >= strip, 'Недостаточно места для полосы')
@@ -210,7 +217,7 @@ export function resized(s: Layout, a: Area, axis: Axis, original: Area['rect'], 
   } else if (!a.collapsed) {
     const edge = original[start(axis)] !== a.rect[start(axis)] ? start(axis) : end(axis)
     a.collapsed = {
-      side: m.interactive ? opposite[edge] : side,
+      side: adaptive ? opposite[edge] : side,
       ratio: span(original, axis) / size(s, axis),
       edge,
     }

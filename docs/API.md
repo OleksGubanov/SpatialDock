@@ -1,4 +1,14 @@
-# Подключение SpatialDock 26.8.2
+# Подключение SpatialDock 26.8.3
+
+## Новое в 26.8.3
+
+[Рабочие примеры и React](26.8.3/INTEGRATION.md) · [Все поля ContentGeometry](26.8.3/SPEC.md) · [Проверки](26.8.3/ACCEPTANCE.md)
+
+- `Metrics.collapseSnapThreshold?`, `Options.collapseSnapThreshold?` и `renderer.setCollapseSnapThreshold(value = 0)` задают дополнительный порог сворачивания в целых CSS-пикселях. При 0 сохраняется поведение 26.8.2. Обычный `snapThreshold` остаётся отдельным.
+- `Content.fullArea?: boolean` по умолчанию выключен. Включите его для размещения элементов по сторонам контроллера. Защищённая прямоугольная область передаётся отдельно. У старых редакторов хост уже сдвинут, повторно отнимать глубину контроллера не нужно.
+- `renderer.getContentGeometry(id: string): ContentGeometry | null` и `CustomEvent<ContentGeometry>` с именем `sd:resize` используют один контракт. Тип доступен из `spatialdock/renderer`. Наряду с прежними полями передаются `collapsed`, `safeRect`, `safeInsets`, `controllerRect`, `availableRegions`, `controller`. Прямоугольники локальны относительно хоста. Событие возможно при неизменных width и height. Скрытый хост не предоставляет места для инструментов.
+
+## Совместимость с предыдущими версиями
 
 [Обновление с 26.8.1](26.8.2/INTEGRATION.md) · [Приёмка 26.8.2](26.8.2/ACCEPTANCE.md)
 
@@ -115,7 +125,7 @@
 | sd:resizestart | id и side захваченного ребра перед первым допустимым предпросмотром |
 | sd:resizeend | id и side после подтверждения жеста |
 | sd:resizecancel | id и side при прерывании начатого изменения размера |
-| sd:resize | id, host, width и height в CSS-пикселях по clientWidth/clientHeight, preview |
+| sd:resize | id, host, width и height в CSS-пикселях по clientWidth/clientHeight, preview и остальные поля [ContentGeometry](26.8.3/SPEC.md#f42-геометрия-содержимого) |
 | sd:active | id либо null в поле id |
 | sd:mode | mode с kind и id либо null в поле mode |
 

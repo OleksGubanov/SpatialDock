@@ -96,6 +96,7 @@ export interface Metrics {
   across: number
   strip: number
   snap: number
+  collapseSnapThreshold?: number
   gap?: number
   depth?: number
   cornerSize?: number

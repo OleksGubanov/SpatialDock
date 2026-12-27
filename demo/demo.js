@@ -1,3 +1,4 @@
+import { drawGeometry, translateGeometry } from './geometry.js'
 import { t, setLanguage, labels } from './language.js'
 import { dockSettings } from './rules.js'
 import { preferences } from './preferences.js'
@@ -55,6 +56,10 @@ const prefs = {
   segmentModifier: ['Shift', 'Control', 'Alt', 'Meta'].includes(saved?.segmentModifier)
     ? saved.segmentModifier
     : 'Alt',
+  collapseSnapThreshold:
+    Number.isSafeInteger(saved?.collapseSnapThreshold) && saved.collapseSnapThreshold >= 0
+      ? saved.collapseSnapThreshold
+      : 0,
   snapThreshold:
     Number.isInteger(saved?.snapThreshold) && saved.snapThreshold >= 0 ? saved.snapThreshold : 7,
   showResizeHint: saved?.showResizeHint !== false,
@@ -81,6 +86,7 @@ function apply() {
       renderer.setControllerPositions(prefs.controllerPositions)
       renderer.setResizeModifier(prefs.resizeModifier)
       renderer.setSegmentModifier(prefs.segmentModifier)
+      renderer.setCollapseSnapThreshold(prefs.collapseSnapThreshold)
       renderer.setSnapThreshold(prefs.snapThreshold)
       renderer.setShowResizeHint(prefs.showResizeHint)
       renderer.setCancelKey(prefs.cancelKey)
@@ -154,6 +160,7 @@ function switchTo(key) {
   if (!stores.has(key)) {
     const container = document.createElement('section')
     $('main').append(container)
+    container.addEventListener('sd:resize', drawGeometry)
     const core = new DockCore(preset(key))
     const json = get(key)
     if (json) core.load(json)
@@ -258,6 +265,7 @@ function language(locale) {
   if (current()) {
     save('preferences', JSON.stringify(prefs))
     for (const { renderer } of stores.values()) renderer.setLocale(locale)
+    translateGeometry()
     update()
     const dock = panel.querySelector('[name=dock]')
     if (previousDock && [...dock.options].some((o) => o.value === previousDock)) {

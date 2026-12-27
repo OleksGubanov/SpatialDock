@@ -65,6 +65,20 @@ export function compress(
   // a fixed perimeter, including for other branches ending at that cut.
   const anchor =
     algorithm === 'proportional' && upstream.get(source) === root ? downstream.get(source) : undefined
+  const snapDistance = m.collapseSnapThreshold ?? 0
+  const pointedDock =
+    snapDistance && value !== origin
+      ? s.areas.find(
+          (a) =>
+            upstream.get(a) === root &&
+            a.rect[lo] <= grab &&
+            grab < a.rect[hi] &&
+            !a.collapsed &&
+            !sizeLocked(a, axis) &&
+            a.rules?.capabilities?.collapse !== false &&
+            span(a.rect, axis) > thickness(a, m),
+        )
+      : undefined
   const links = cuts.map(() => [] as { next: number; spare: number; dock: Area }[])
   for (const a of s.areas) {
     const spanNow = span(a.rect, axis)
@@ -77,7 +91,11 @@ export function compress(
       upstream.get(a) === root &&
       (algorithm === 'sequential' || a === source) &&
       Math.abs(value - origin) >= spanNow - strip
-    const fold = normal && a.rules?.capabilities?.collapse !== false && (min <= strip + 1 || toStrip)
+    // With an active snap band, work out the travel to the strip first.
+    // Clamp to the editor minimum after distributing the pressure.
+    const fold =
+      a === pointedDock ||
+      (normal && a.rules?.capabilities?.collapse !== false && (min <= strip + 1 || toStrip))
     // A fixed downstream dock can translate, but never donate pixels.
     const limit = fixed ? spanNow : fold && spanNow >= strip ? strip : min
     if (downstream.get(a) === root && fixed && Math.round(value) !== origin)
@@ -141,7 +159,7 @@ export function compress(
   shift[root] = Math.min(capacity[root], Math.max(0, sign * (target - origin)))
   // A linked branch may block an explicit fold. Never land in the gap
   // between the editor minimum and the exact strip thickness.
-  if (anchor !== undefined && !source.collapsed) {
+  if (anchor !== undefined && !source.collapsed && source !== pointedDock) {
     const current = span(source.rect, axis)
     if (current - shift[root] > thickness(source, m))
       shift[root] = Math.min(shift[root], current - minimum(source, axis, m))
@@ -162,7 +180,7 @@ export function compress(
       dock.rules?.capabilities?.collapse !== false &&
       dock.rect[lo] <= grab &&
       grab < dock.rect[hi] &&
-      (!!m.interactive || axisOf(sideOf(dock)) === axis),
+      (!!m.interactive || dock === pointedDock || axisOf(sideOf(dock)) === axis),
   )
   for (const k of order) {
     if (!shift[k]) continue
@@ -183,6 +201,30 @@ export function compress(
       shift[next] = Math.max(shift[next], required)
     }
   }
+  // Only the cut under the pointer snaps. Use the actual remaining span
+  // after pressure has moved the far cut, never the raw mouse displacement
+  // alone. Leave every downstream displacement as computed above.
+  if (pointedDock) {
+    const current = span(pointedDock.rect, axis)
+    const strip = thickness(pointedDock, m)
+    const far = Math.round(shift[downstream.get(pointedDock)!])
+    const exact = current - strip + far
+    const travel = Math.round(shift[root])
+    if (
+      travel > 0 &&
+      exact >= travel &&
+      exact - travel <= snapDistance &&
+      links[root].every(({ dock, next }) => {
+        const width = span(dock.rect, axis) - exact + Math.round(shift[next])
+        if (sizeLocked(dock, axis) || dock.rules?.capabilities?.resize === false)
+          return width === span(dock.rect, axis)
+        if (dock.collapsed && axisOf(dock.collapsed.side) === axis) return width === thickness(dock, m)
+        return width >= minimum(dock, axis, m) || (dock === pointedDock && width === strip)
+      })
+    )
+      shift[root] = exact
+    else shift[root] = Math.min(travel, current + far - minimum(pointedDock, axis, m))
+  }
   const before = new Map<Area, Area['rect']>()
   for (const k of order) {
     const delta = sign * Math.round(shift[k])
@@ -192,5 +234,7 @@ export function compress(
       a.rect[edge] += delta
     }
   }
-  for (const [a, r] of before) resized(s, a, axis, r, m)
+  for (const [a, r] of before) {
+    resized(s, a, axis, r, m, !!m.interactive || a === pointedDock)
+  }
 }
