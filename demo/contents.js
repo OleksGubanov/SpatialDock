@@ -1,4 +1,5 @@
 // Intentionally blank views. This registry lives in the host, outside the library.
+import { t } from './language.js'
 const groups = [
   [
     'Основные',
@@ -14,7 +15,7 @@ const groups = [
       ['archive', 'Архив', 'M2 3h16v4H2zM4 7v10h12V7M8 10h4'],
       [
         'audio',
-        'Audio',
+        'Аудио',
         'M7 15V4l10-2v11M7 15a2.5 2 0 1 1-5 0 2.5 2 0 1 1 5 0M17 13a2.5 2 0 1 1-5 0 2.5 2 0 1 1 5 0',
       ],
       ['media', 'Медиа', 'M2 4h16v12H2zM3 13l5-5 6 7M13 8h.1'],
@@ -26,9 +27,9 @@ const groups = [
       ['library', 'Библиотека материалов проекта', 'M3 3v14h4V3zM10 4v13M13 4l4 12M3 7h4'],
       ['scene', 'Список сцен и переходов', 'M3 3h6v5H3zM11 13h6v4h-6zM5 8v7h6'],
       ['history', 'История изменений документа', 'M3 9a7 7 0 1 1 1 5M2 4v6h5M10 6v5l3 1'],
-      ['preview', 'Reference image preview', 'M2 4h16v12H2zM8 7l5 3-5 3z'],
+      ['preview', 'Просмотр образца', 'M2 4h16v12H2zM8 7l5 3-5 3z'],
       ['layers', 'Слои и параметры отображения', 'M2 6l8-4 8 4-8 4zM2 10l8 4 8-4M2 14l8 4 5-2.5'],
-      ['timeline', 'Playback & animation timeline', 'M3 4v13M3 6h13v4H3M3 13h9v4H3M8 3v14'],
+      ['timeline', 'Воспроизведение и анимация', 'M3 4v13M3 6h13v4H3M3 13h9v4H3M8 3v14'],
       [
         'links',
         'Связанные объекты',
@@ -64,8 +65,12 @@ function graphic(doc, path) {
 export const contents = groups.flatMap(([category, types]) =>
   types.map(([id, name, path]) => ({
     id,
-    name,
-    category,
+    get name() {
+      return t(name)
+    },
+    get category() {
+      return t(category)
+    },
     icon: (doc) => graphic(doc, path),
     create: ({ doc }) => doc.createElement('div'),
   })),
@@ -73,7 +78,9 @@ export const contents = groups.flatMap(([category, types]) =>
 export const palette = {
   width: 772,
   sections: groups.map(([category], index) => ({
-    category,
+    get category() {
+      return t(category)
+    },
     column: [1, 1, 2, 3][index],
     row: index === 1 ? 2 : 1,
     rowSpan: index < 2 ? 1 : 2,

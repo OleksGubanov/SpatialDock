@@ -1,62 +1,68 @@
-import { defaultControl, type Area, type Control } from '../core/index.js'
+import {
+  orientedPosition,
+  setPosition,
+  type ControllerPosition,
+  type ControllerPositions,
+} from '../core/index.js'
 import { el } from './controls.js'
+import { positionPicker } from './position.js'
+import { translate, type Locale } from './locale.js'
 
-const options = {
-  side: ['Сторона', { top: 'Сверху', bottom: 'Снизу', left: 'Слева', right: 'Справа' }],
-  align: ['Положение', { start: 'В начале', center: 'По центру', end: 'В конце' }],
-  order: ['Порядок', { forward: 'Прямой', reverse: 'Обратный' }],
-  display: ['Подпись', { icon: 'Иконка', text: 'Название', both: 'Оба' }],
-} as const
-export function customize(doc: Document, a: Area, apply: (patch: Partial<Control>) => void) {
-  const form = el(doc, 'div', 'sd-style')
-  form.setAttribute('aria-label', 'Панель дока')
-  form.append(el(doc, 'div', 'sd-group', 'Панель дока'))
-  const keys = Object.keys(options) as (keyof typeof options)[]
+/** The same four groups are used in the host's settings and per-dock menu. */
+export function positionPanel(
+  doc: Document,
+  read: () => ControllerPositions,
+  apply: (value: ControllerPositions) => void,
+  locale: Locale = 'ru',
+  global?: ControllerPositions,
+  fallback?: ControllerPosition,
+) {
+  const t = (s: string) => translate(locale, s)
+  const panel = el(doc, 'div', 'sd-positions')
   const sync: Array<() => void> = []
-  function update(patch: Partial<Control>) {
-    apply(patch)
+  const update = (p: ControllerPositions) => {
+    apply(p)
     for (const refresh of sync) refresh()
   }
-  for (const key of keys) {
-    const [name, values] = options[key]
-    const field = el(doc, 'label', '', name)
-    const select = el(doc, 'select', '')
-    select.name = key
-    select.disabled = !!a.collapsed && key === 'side'
-    for (const [value, text] of Object.entries(values)) {
-      const option = el(doc, 'option', '', text)
-      option.value = value
-      select.append(option)
+  for (const key of ['expanded', 'collapsed'] as const) {
+    const label = t(key === 'expanded' ? 'Развёрнутый' : 'Свёрнутый')
+    panel.append(el(doc, 'div', 'sd-group', label))
+    for (const vertical of [false, true]) {
+      const orientation = vertical ? 'vertical' : 'horizontal'
+      const name = t(vertical ? 'Вертикально' : 'Горизонтально')
+      const cell = el(doc, 'div', 'sd-choice')
+      const own = () => orientedPosition(read(), key, vertical)
+      const inherited =
+        orientedPosition(global, key, vertical) ??
+        orientedPosition({ [key]: fallback }, key, vertical) ??
+        ({ side: vertical ? 'left' : 'top', align: 'start' } as const)
+      const picker = positionPicker(
+        doc,
+        label + ' · ' + name,
+        own() ?? inherited,
+        (value) => update(setPosition(read(), key, vertical, value)),
+        orientation,
+        locale,
+      )
+      picker.group.dataset.state = key
+      const reset = el(doc, 'button', 'sd-item', t(global ? 'Наследовать' : 'Сбросить'))
+      reset.type = 'button'
+      reset.setAttribute('aria-label', reset.textContent + ' · ' + label + ' · ' + name)
+      reset.onclick = () => update(setPosition(read(), key, vertical))
+      const refresh = () => {
+        picker.select(own() ?? inherited)
+        reset.disabled = !own()
+      }
+      sync.push(refresh)
+      refresh()
+      cell.append(el(doc, 'div', 'sd-orientation', name), picker.group, reset)
+      panel.append(cell)
     }
-    select.onchange = () => update({ [key]: select.value })
-    const reset = el(doc, 'button', 'sd-item', '↺')
-    reset.type = 'button'
-    reset.title = 'По умолчанию · ' + name
-    reset.setAttribute('aria-label', reset.title)
-    reset.onclick = () => update({ [key]: defaultControl[key] })
-    const refresh = () => {
-      select.value = a.control[key]
-      reset.disabled = select.disabled || select.value === defaultControl[key]
-      select.title = select.value === defaultControl[key] ? 'По умолчанию' : 'Своё значение'
-    }
-    sync.push(refresh)
-    refresh()
-    field.append(select)
-    const row = el(doc, 'div', 'sd-control-row')
-    row.append(field, reset)
-    form.append(row)
   }
-  const foot = el(doc, 'div', 'sd-form-buttons')
-  const reset = el(doc, 'button', 'sd-item', 'Сбросить панель')
-  reset.type = 'button'
+  const reset = el(doc, 'button', 'sd-item', t('Сбросить позиции'))
   reset.dataset.action = 'resetControl'
-  reset.onclick = () =>
-    update(
-      Object.fromEntries(
-        keys.filter((k) => k !== 'side' || !a.collapsed).map((k) => [k, defaultControl[k]]),
-      ),
-    )
-  foot.append(reset)
-  form.append(foot)
-  return form
+  reset.type = 'button'
+  reset.onclick = () => update({})
+  panel.append(reset)
+  return panel
 }

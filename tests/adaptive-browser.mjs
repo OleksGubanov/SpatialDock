@@ -16,12 +16,11 @@ try {
   const width = async (n) => (await n.boundingBox()).width
   await p.locator('[data-name=Grid]').click()
   await p.locator('#settings').click()
-  await p.locator('#controller-positions summary').click()
   const groups = p.locator('#controller-positions [role=radiogroup]')
-  assert.equal(await groups.count(), 2)
+  assert.equal(await groups.count(), 4)
   for (const [i, g] of (await groups.all()).entries()) {
     const dots = g.getByRole('radio')
-    assert.equal(await dots.count(), 12)
+    assert.equal(await dots.count(), 6)
     for (const b of await dots.all()) {
       await b.click()
       assert.equal(await b.getAttribute('aria-checked'), 'true')
@@ -29,10 +28,9 @@ try {
     }
     await dots.nth(i ? 4 : 1).click()
   }
-  await p.screenshot({ path: 'artifacts/positions67.png' })
+  await p.screenshot({ path: 'artifacts/positions68.png' })
   await p.reload()
   await p.locator('#settings').click()
-  await p.locator('#controller-positions summary').click()
   assert.equal(await groups.nth(1).getByRole('radio').nth(4).getAttribute('aria-checked'), 'true')
   await p.locator('#dismiss').click()
   await dock('B').locator('[data-action=menu]').click()
@@ -121,7 +119,6 @@ try {
   await use('Grid', { controllerPositions: { expanded: { side: 'right', align: 'start' } } })
   const first = area('A')
   await first.locator('[data-action=menu]').click()
-  await p.locator('.sd-positions summary').click()
   await p.locator('.sd-positions [role=radiogroup]').first().locator('button').first().click()
   assert.equal(await first.locator('.sd-notch').getAttribute('data-side'), 'top')
   await p.locator('.sd-positions .sd-item').first().click()

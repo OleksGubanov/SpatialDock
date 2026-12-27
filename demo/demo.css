@@ -291,7 +291,7 @@ body > aside {
   color: var(--mark);
 }
 #preferences select {
-  width: 146px;
+  width: min(176px,50vw);
 }
 #preferences summary::marker {
   color: var(--neutral);
@@ -474,5 +474,9 @@ body > aside {
 #dock-settings p:empty { display: none; }
 #dock-settings select {max-width: 150px}
 #dock-settings [role='alert'] {color: var(--sd-invalid-color)}
-.position-pair {display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:center;padding:10px 0}
-#preferences .position-pair .sd-position .sd-dot {margin:0;height:auto;width:auto;min-height:0;padding:0;color:inherit}
+#preferences .sd-positions { --sd-area-background:var(--bar); --sd-border-color:var(--line); --sd-muted:var(--neutral); --sd-separator:var(--line);color:var(--ink); }
+#preferences .sd-positions .sd-position .sd-dot {margin:0;height:auto;width:auto;min-height:0;padding:0;color:inherit}
+#preferences .sd-positions .sd-item {margin:0;font-size:11px;padding:3px 0;min-height:24px;justify-content:center}
+#preferences .sd-positions .sd-choice button:disabled {opacity:.5}
+#preferences .sd-positions .sd-group {text-align:center}
+#effective-sizes,.dock-help {display:block;color:var(--neutral);font-size:12px;line-height:1.5;margin:6px 0}

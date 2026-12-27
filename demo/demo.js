@@ -1,3 +1,4 @@
+import { t, setLanguage, labels } from './language.js'
 import { dockSettings } from './rules.js'
 import { preferences } from './preferences.js'
 import { contents, palette } from './contents.js'
@@ -30,7 +31,7 @@ function save(k, v) {
   try {
     localStorage.setItem('spatialdock.1.' + k, v)
   } catch {
-    $('.status').textContent = 'Хранилище недоступно. Изменения остаются до закрытия страницы.'
+    $('.status').textContent = t('Хранилище недоступно. Изменения остаются до закрытия страницы.')
   }
 }
 let saved
@@ -40,6 +41,8 @@ try {
   saved = null
 }
 const prefs = {
+  locale: saved?.locale === 'en' ? 'en' : 'ru',
+  controllerStyle: saved?.controllerStyle ?? {},
   controllerPositions: saved?.controllerPositions ?? {},
   algorithm: saved?.algorithm === 'sequential' ? 'sequential' : 'proportional',
   showCollapse: saved?.showCollapse === true,
@@ -71,6 +74,7 @@ function apply() {
       renderer.setAppearance(prefs.appearance)
       renderer.setShowCollapse(prefs.showCollapse)
       renderer.setAlgorithm(prefs.algorithm)
+      renderer.setControllerStyle(prefs.controllerStyle)
       renderer.setControllerPositions(prefs.controllerPositions)
       renderer.setResizeModifier(prefs.resizeModifier)
       renderer.setSegmentModifier(prefs.segmentModifier)
@@ -84,23 +88,27 @@ function apply() {
 let name = names.includes(get('active')) ? get('active') : names[0]
 let theme = get('theme') === 'light' ? 'light' : 'dark'
 const current = () => stores.get(name)
-const help = {
-  'Multi-area': 'Потяните левый угол D через B в A. Нижний ряд останется на месте.',
-  Cascade: 'Потяните правый угол A до D. Обратите внимание на границу C и G.',
-  Blocked: 'Потяните правый угол A в C. Верхний ряд слишком низкий для перестройки.',
-  Reflow: 'Потяните правый верхний угол A в B. Соседи перестроятся под новой полосой.',
-  Corners: 'Откройте «Настройки» → «Уголки». Меняйте радиус рамки и наблюдайте за всеми углами.',
+const help = () => ({
+  'Multi-area': t('Потяните левый угол D через B в A. Нижний ряд останется на месте.'),
+  Cascade: t('Потяните правый угол A до D. Обратите внимание на границу C и G.'),
+  Blocked: t('Потяните правый угол A в C. Верхний ряд слишком низкий для перестройки.'),
+  Reflow: t('Потяните правый верхний угол A в B. Соседи перестроятся под новой полосой.'),
+  Corners: t('Откройте «Настройки» → «Уголки». Меняйте радиус рамки и наблюдайте за всеми углами.'),
   get Grid() {
     return (
-      prefs.segmentModifier + ' + ЛКМ — отдельный сегмент. Двойной щелчок по границе — выровнять пару.'
+      prefs.segmentModifier +
+      t(' + ЛКМ — отдельный сегмент. Двойной щелчок по границе — выровнять пару.')
     )
   },
-  'Non-slicing': 'Сверните центральный док E, затем левый D. Полосы останутся рядом с соседями.',
-  Columns: 'Тяните угол A в B. Повторите с Shift, чтобы объединить доки.',
-  'T-junction': 'Потяните верхний правый угол A в B. Shift разрешает закрыть B.',
-}
+  'Non-slicing': t('Сверните центральный док E, затем левый D. Полосы останутся рядом с соседями.'),
+  Columns: t('Тяните угол A в B. Повторите с Shift, чтобы объединить доки.'),
+  'T-junction': t('Потяните верхний правый угол A в B. Shift разрешает закрыть B.'),
+})
 function update() {
   const { core } = current()
+  const { interactive, gap, strip } = core.limits
+  $('#effective-sizes').textContent =
+    t('Минимум рамки') + ' ' + (interactive - gap) + ' px · ' + t('Толщина полосы') + ' ' + strip + ' px'
   refreshDock()
   $('#return').hidden = core.mode?.kind !== 'maximize'
   $('#undo').disabled = !core.canUndo
@@ -112,15 +120,15 @@ function update() {
     b.setAttribute('aria-pressed', String(b.dataset.name === name))
   }
   $('.status').textContent = core.mode
-    ? 'Нажмите Esc или кнопку возврата, чтобы выйти'
+    ? t('Нажмите Esc или кнопку возврата, чтобы выйти')
     : core.layout.areas.length === 1
-      ? 'Потяните уголок внутрь, чтобы разделить док'
-      : (help[name] ??
+      ? t('Потяните уголок внутрь, чтобы разделить док')
+      : (help()[name] ??
         (name === 'Chain'
-          ? 'Потяните первую границу вправо. Удерживайте ' +
+          ? t('Потяните первую границу вправо. Удерживайте ') +
             prefs.resizeModifier +
-            ', чтобы временно сменить алгоритм.'
-          : 'Уголок внутрь — разделить, наружу — расширить  ·  Shift — объединить'))
+            t(', чтобы временно сменить алгоритм.')
+          : t('Уголок внутрь — разделить, наружу — расширить  ·  Shift — объединить')))
   if (core.mode) toggle(false)
 }
 function switchTo(key) {
@@ -160,13 +168,13 @@ for (const [i, key] of names.entries()) {
   button.onclick = () => switchTo(key)
   $('nav').append(button)
 }
-function setTheme(t) {
-  theme = t
-  document.body.dataset.sdTheme = t
-  save('theme', t)
+function setTheme(value) {
+  theme = value
+  document.body.dataset.sdTheme = value
+  save('theme', value)
   refreshPanel()
-  $('#theme').title = t === 'light' ? 'Тёмная тема' : 'Светлая тема'
-  for (const v of stores.values()) v.renderer.setTheme(t)
+  $('#theme').title = value === 'light' ? t('Тёмная тема') : t('Светлая тема')
+  for (const v of stores.values()) v.renderer.setTheme(value)
 }
 function toggle(open) {
   $('aside').hidden = !open
@@ -202,7 +210,44 @@ document.addEventListener('keydown', (e) => {
     $(e.shiftKey ? '#redo' : '#undo').click()
   }
 })
-const refreshPanel = preferences($('#preferences'), prefs, () => theme, apply, setTheme)
-const refreshDock = dockSettings($('#preferences'), current)
+const namesRU = [
+  'Один док',
+  'Колонки',
+  'Т-стык',
+  'Сетка',
+  'Без сквозного разреза',
+  'Цепочка',
+  'Несколько областей',
+  'Каскад',
+  'Блокировка',
+  'Перестройка',
+  'Уголки',
+]
+let refreshPanel, refreshDock
+function language(locale) {
+  setLanguage(locale)
+  prefs.locale = locale
+  for (const el of [$('header'), $('footer'), $('aside'), $('.caption')]) labels(el, el === $('aside'))
+  for (const [i, b] of [...$('nav').children].entries()) b.lastChild.textContent = t(namesRU[i])
+  const panel = $('#preferences')
+  const previousDock = panel.querySelector('[name=dock]')?.value
+  panel.replaceChildren()
+  refreshPanel = preferences(panel, prefs, () => theme, apply, setTheme, language)
+  refreshDock = dockSettings(panel, current)
+  refreshPanel()
+  $('#theme').title = theme === 'light' ? t('Тёмная тема') : t('Светлая тема')
+  if (current()) {
+    save('preferences', JSON.stringify(prefs))
+    for (const { renderer } of stores.values()) renderer.setLocale(locale)
+    update()
+    const dock = panel.querySelector('[name=dock]')
+    if (previousDock && [...dock.options].some((o) => o.value === previousDock)) {
+      dock.value = previousDock
+      refreshDock()
+    }
+    panel.querySelector('[name=locale]').focus()
+  }
+}
+language(prefs.locale)
 setTheme(theme)
 switchTo(name)

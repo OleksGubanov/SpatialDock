@@ -10,7 +10,8 @@ export interface Effect {
 }
 // Token, default, minimum, manual maximum, slider maximum (CSS pixels).
 export const sizes = {
-  radius: ['dock-radius', 3, 0, 512, 64],
+  radius: ['dock-radius', 3, 0, 512, 120],
+  interactiveMinimum: ['interactive-minimum', 32, 0, 512, 120],
   border: ['border-width', 1, 0, 64, 12],
   gutter: ['gap', 4, 0, 128, 24],
   corner: ['corner-size', 9, 0, 256, 48],

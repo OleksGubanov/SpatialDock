@@ -19,6 +19,51 @@ export type ControllerPosition = Pick<Control, 'side' | 'align'>
 export interface ControllerPositions {
   expanded?: ControllerPosition
   collapsed?: ControllerPosition
+  expandedAlternate?: ControllerPosition
+  collapsedAlternate?: ControllerPosition
+}
+export type PositionState = 'expanded' | 'collapsed'
+export function validPositions(p: ControllerPositions) {
+  return (
+    p &&
+    typeof p === 'object' &&
+    !Array.isArray(p) &&
+    Object.entries(p).every(
+      ([k, v]) =>
+        ['expanded', 'collapsed', 'expandedAlternate', 'collapsedAlternate'].includes(k) &&
+        validPosition(v),
+    ) &&
+    (['expanded', 'collapsed'] as const).every((key) => {
+      const alt = p[`${key}Alternate`]
+      return !alt || (!!p[key] && horizontal(alt.side) !== horizontal(p[key]!.side))
+    })
+  )
+}
+// A legacy position is the primary orientation. The second choice is optional.
+export function orientedPosition(
+  p: ControllerPositions | undefined,
+  key: PositionState,
+  vertical: boolean,
+) {
+  const first = p?.[key]
+  return first && horizontal(first.side) !== vertical ? first : p?.[`${key}Alternate`]
+}
+export function setPosition(
+  p: ControllerPositions,
+  key: PositionState,
+  vertical: boolean,
+  value?: ControllerPosition,
+) {
+  ensure(!value || horizontal(value.side) !== vertical, 'Некорректная позиция')
+  const next = { ...p }
+  const other = orientedPosition(p, key, !vertical)
+  const alt = `${key}Alternate` as const
+  delete next[key]
+  delete next[alt]
+  if (value) next[key] = value
+  if (other) next[value ? alt : key] = other
+  ensure(validPositions(next), 'Некорректная позиция контроллера')
+  return next
 }
 export function validPosition(p: ControllerPosition) {
   return !!p && sides.includes(p.side) && ['start', 'center', 'end'].includes(p.align)
@@ -169,15 +214,7 @@ export function validate(s: Layout, m?: Metrics, seen = new Set<Layout>(), depth
       'Некорректная ссылка содержимого',
     )
     if (a.positions !== undefined)
-      ensure(
-        a.positions &&
-          typeof a.positions === 'object' &&
-          !Array.isArray(a.positions) &&
-          Object.entries(a.positions).every(
-            ([k, v]) => ['expanded', 'collapsed'].includes(k) && validPosition(v),
-          ),
-        'Некорректная позиция контроллера',
-      )
+      ensure(validPositions(a.positions), 'Некорректная позиция контроллера')
     if (a.rules !== undefined) {
       const r = a.rules
       ensure(

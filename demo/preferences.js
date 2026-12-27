@@ -1,7 +1,9 @@
-import { positionPicker } from '../dist/renderer/index.js'
+import { t } from './language.js'
+import { positionPanel } from '../dist/renderer/index.js'
 import { operations, sizes, defaultEffect } from '../dist/themes/index.js'
 const labels = {
   radius: 'Радиус дока',
+  interactiveMinimum: 'Интерактивный минимум',
   border: 'Толщина рамки',
   gutter: 'Зазор',
   corner: 'Добавка D',
@@ -21,15 +23,15 @@ const actions = {
   join: 'Объединение',
   invalid: 'Ошибка вставки',
 }
-const styles = { external: 'Внешний', integrated: 'Встроенный 45°', 'double-stroke': 'Double Stroke' }
+const styles = { external: 'Внешний', integrated: 'Встроенный 45°', 'double-stroke': 'Двойной штрих' }
 function make(tag, attrs = {}, text = '') {
   const node = Object.assign(document.createElement(tag), attrs)
-  node.textContent = text
+  node.textContent = t(text)
   return node
 }
 function select(name, choices) {
   const field = make('select', { name })
-  for (const [value, label] of Object.entries(choices)) field.add(new Option(label, value))
+  for (const [value, label] of Object.entries(choices)) field.add(new Option(t(label), value))
   return field
 }
 function label(name, field) {
@@ -37,7 +39,7 @@ function label(name, field) {
   row.append(field)
   return row
 }
-export function preferences(node, state, theme, apply, setTheme) {
+export function preferences(node, state, theme, apply, setTheme, changeLanguage) {
   const a = state.appearance
   const sync = []
   function refresh() {
@@ -51,7 +53,10 @@ export function preferences(node, state, theme, apply, setTheme) {
   }
   const action = (text, onclick) => make('button', { type: 'button', onclick }, text)
   const title = (text) => node.append(make('h3', {}, text))
-  const algorithm = select('algorithm', { proportional: 'Proportional', sequential: 'Sequential' })
+  const algorithm = select('algorithm', {
+    proportional: 'Пропорциональный',
+    sequential: 'Последовательный',
+  })
   algorithm.id = 'algorithm'
   algorithm.onchange = () => {
     state.algorithm = algorithm.value
@@ -62,6 +67,10 @@ export function preferences(node, state, theme, apply, setTheme) {
     state.showCollapse = collapse.checked
     commit()
   }
+  const language = select('locale', { ru: 'Русский', en: 'English' })
+  language.value = state.locale
+  language.onchange = () => changeLanguage(language.value)
+  node.append(label('Язык', language))
   title('Поведение')
   node.append(label('Сжатие', algorithm), label('Кнопка сворачивания', collapse))
   const themeSelect = select('theme', { dark: 'Тёмная', light: 'Светлая' })
@@ -71,33 +80,31 @@ export function preferences(node, state, theme, apply, setTheme) {
     algorithm.value = state.algorithm
     collapse.checked = state.showCollapse
   })
-  const positions = make('details', { id: 'controller-positions' })
-  positions.append(make('summary', {}, 'Позиции панели'))
-  const pair = make('div', { className: 'position-pair' })
-  for (const key of ['expanded', 'collapsed']) {
-    const title = key === 'expanded' ? 'Expanded' : 'Collapsed'
-    const col = make('div', {}, title)
-    const picker = positionPicker(
-      document,
-      title,
-      state.controllerPositions[key] ?? { side: 'top', align: 'start' },
-      (p) => {
-        state.controllerPositions[key] = p
-        commit()
-      },
-    )
-    col.append(
-      picker.group,
-      action('Сбросить', () => {
-        delete state.controllerPositions[key]
-        picker.select({ side: 'top', align: 'start' })
-        commit()
-      }),
-    )
-    pair.append(col)
-  }
-  positions.append(pair)
+  title('Позиции панели')
+  const positions = positionPanel(
+    document,
+    () => state.controllerPositions,
+    (value) => {
+      state.controllerPositions = value
+      commit()
+    },
+    state.locale,
+  )
+  positions.id = 'controller-positions'
   node.append(positions)
+  for (const [key, name, values] of [
+    ['order', 'Порядок элементов', { forward: 'Прямой', reverse: 'Обратный' }],
+    ['display', 'Подпись', { both: 'Иконка и название', text: 'Название', icon: 'Иконка' }],
+  ]) {
+    const field = select(key, { '': 'По настройкам дока', ...values })
+    field.onchange = () => {
+      if (field.value) state.controllerStyle[key] = field.value
+      else delete state.controllerStyle[key]
+      commit()
+    }
+    sync.push(() => (field.value = state.controllerStyle[key] ?? ''))
+    node.append(label(name, field))
+  }
   title('Оформление')
   node.append(label('Тема', themeSelect))
   function group(name, id) {
@@ -131,8 +138,8 @@ export function preferences(node, state, theme, apply, setTheme) {
         commit()
       })
       reset.dataset.reset = key
-      reset.title = 'Из темы · ' + name
-      reset.setAttribute('aria-label', 'Сбросить · ' + name)
+      reset.title = t('Из темы · ') + t(name)
+      reset.setAttribute('aria-label', t('Сбросить · ') + t(name))
       const status = make('small')
       const row = label(name, field)
       row.prepend(status)
@@ -141,7 +148,7 @@ export function preferences(node, state, theme, apply, setTheme) {
       const update = () => {
         const inherited = get()[key] === undefined
         reset.disabled = inherited
-        status.textContent = inherited ? 'Тема' : 'Своё'
+        status.textContent = t(inherited ? 'Тема' : 'Своё')
         box.dataset.inherited = String(inherited)
         write(inherited ? fallback() : get()[key])
       }
@@ -166,7 +173,7 @@ export function preferences(node, state, theme, apply, setTheme) {
       title: min + ' – ' + max + ' px',
     })
     const slider = make('input', { type: 'range', min, max: rangeMax, step })
-    slider.setAttribute('aria-label', name + ' · ползунок')
+    slider.setAttribute('aria-label', t(name) + t(' · ползунок'))
     const change = add(
       name,
       input,
@@ -234,7 +241,8 @@ export function preferences(node, state, theme, apply, setTheme) {
     opacity.onblur = refresh
   }
   const frame = group('Рамка и зазор · px', 'frame')
-  for (const key of ['radius', 'border', 'gutter']) dimension(frame, key)
+  for (const key of ['radius', 'interactiveMinimum', 'strip', 'border', 'gutter']) dimension(frame, key)
+  document.querySelector('#frame summary').after(make('output', { id: 'effective-sizes' }))
   const corners = group('Уголки', 'corners')
   corners(
     'Вид',
@@ -252,8 +260,7 @@ export function preferences(node, state, theme, apply, setTheme) {
   )
   for (const key of ['corner', 'cornerGap', 'cornerRadius']) if (key in sizes) dimension(corners, key)
   const controls = group('Бровка и полоса · px', 'controller')
-  for (const key of ['notchDepth', 'notchRadius', 'strip', 'iconSize'])
-    if (key in sizes) dimension(controls, key)
+  for (const key of ['notchDepth', 'notchRadius', 'iconSize']) if (key in sizes) dimension(controls, key)
   controls(
     'Текст сбоку',
     select('vertical', {
@@ -301,7 +308,7 @@ export function preferences(node, state, theme, apply, setTheme) {
       () => check.checked,
       (v) => (check.checked = v),
     )
-    rgba(effect, 'Цвет · ' + name, key + 'Color', getEffect, () => normal()[key + 'Color'])
+    rgba(effect, t('Цвет · ') + t(name), key + 'Color', getEffect, () => normal()[key + 'Color'])
   }
   number(
     effect,
@@ -359,13 +366,18 @@ export function preferences(node, state, theme, apply, setTheme) {
     modifier.value = state.resizeModifier
     hint.checked = state.showResizeHint
     help.textContent =
-      'При перетаскивании границы удерживайте ' +
-      modifier.value +
-      ', чтобы сменить алгоритм. ' +
-      segment.value +
-      ' перемещает сегмент. Порог 0 отключает привязку.'
+      t('При перетаскивании границы удерживайте ') +
+      modifier.selectedOptions[0].text +
+      t(', чтобы сменить алгоритм. ') +
+      segment.selectedOptions[0].text +
+      t(' перемещает сегмент. Порог 0 отключает привязку.')
   })
   node.append(
+    make(
+      'p',
+      {},
+      'Системные сочетания могут менять язык ввода. Для сегмента можно выбрать Ctrl вместо Alt.',
+    ),
     label('Сменить сжатие', modifier),
     label('Сегмент', segment),
     label('Привязка, px', snap),

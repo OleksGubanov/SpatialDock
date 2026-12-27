@@ -78,7 +78,8 @@ try {
             const frame = root.querySelector('.sd-frame')
             const style = getComputedStyle(frame)
             const r = parseFloat(style.borderRadius)
-            if (r > radius || !Number.isFinite(r)) throw Error('radius')
+            if (r !== radius || frame.offsetWidth < 2 * r || frame.offsetHeight < 2 * r)
+              throw Error('radius')
             if (cornerStyle === 'external') {
               const shown = (2 - Math.SQRT2) * r - Math.SQRT2 * cornerGap >= 1
               if (corners.some((n) => !!n.querySelector('path') !== shown)) throw Error('external')

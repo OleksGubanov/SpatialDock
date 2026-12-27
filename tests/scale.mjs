@@ -31,7 +31,10 @@ export async function scale(browser) {
     for (const side of ['left', 'right', 'bottom', 'top']) {
       await menu.click()
       const popup = p.locator('.sd-popup')
-      await popup.locator('[name=side]').selectOption(side)
+      await popup
+        .locator('[data-state=expanded] [data-side=' + side + ']')
+        .first()
+        .click()
       await p.keyboard.press('Escape')
       await b.locator('[data-action=selector]').click()
       const r = await popup.boundingBox()

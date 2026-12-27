@@ -19,9 +19,9 @@ try {
     console.log('Live page matches gh-pages/index.html byte for byte', actual.length)
   }
   const meta = await page.locator('meta[name=spatialdock-version]').getAttribute('content')
-  assert.equal(meta, '26.7.0')
+  assert.equal(meta, '26.8.0')
   assert.equal(await page.locator('#algorithm').inputValue(), 'proportional')
-  await page.getByRole('button', { name: 'Non-slicing' }).click()
+  await page.locator('[data-name=Non-slicing]').click()
   const panels = page.locator('.sd-area:visible')
   assert.equal(await panels.count(), 5)
   assert.equal(await panels.first().locator('[data-action=collapse]').count(), 0)
@@ -137,7 +137,6 @@ try {
   await edge.dblclick()
   assert.deepEqual(await widths(), grid)
   await page.locator('#settings').click()
-  await page.locator('#controller-positions summary').click()
   assert.equal(await page.locator('#controller-positions [role=radio]').count(), 24)
   await page.locator('#dismiss').click()
   await panels.first().locator('[data-action=menu]').click()
@@ -146,6 +145,13 @@ try {
   assert.equal((await widths())[0], 36)
   await page.locator('#undo').click()
   assert.deepEqual(await widths(), grid)
+  await page.locator('#settings').click()
+  await page.locator('[name=locale]').selectOption('en')
+  await page.reload()
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en')
+  await panels.first().locator('[data-action=menu]').click()
+  assert.equal(await page.locator('.sd-editors button').first().innerText(), 'All editors')
+  assert.equal(await page.locator('.sd-menu .sd-position').count(), 4)
   assert.deepEqual(errors, [])
   console.log(
     response.status(),

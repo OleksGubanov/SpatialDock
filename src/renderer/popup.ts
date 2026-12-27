@@ -1,7 +1,7 @@
-import { positionPicker } from './position.js'
-import { customize } from './customize.js'
+import { positionPanel } from './customize.js'
+import { translate } from './locale.js'
 import { sections } from './sections.js'
-import { type Area, type ControllerPositions, type Control, type Mode } from '../core/index.js'
+import { type Area, type ControllerPositions, type Mode } from '../core/index.js'
 import { type IconName } from '../themes/index.js'
 import { button, el, px, type Context } from './controls.js'
 
@@ -15,7 +15,6 @@ export class Popup {
     mode: Mode | null,
     private action: (key: string, value?: string) => void,
     private done: () => void,
-    private setControl: (patch: Partial<Control>) => void,
     private enabled: (name: string) => boolean,
     private setPositions: (value: ControllerPositions) => void,
   ) {
@@ -24,6 +23,7 @@ export class Popup {
     const signal = this.events.signal
     this.node = el(doc, 'div', 'sd-popup')
     const menu = anchor.dataset.action === 'menu'
+    this.node.lang = c.locale
     this.node.dataset.sdTheme = c.theme
     this.node.setAttribute('role', 'dialog')
     this.node.setAttribute('aria-label', anchor.title)
@@ -157,25 +157,54 @@ export class Popup {
   private commands(mode: Mode | null) {
     this.node.classList.add('sd-menu')
     const actions = el(this.c.doc, 'div', 'sd-actions')
+    const t = (s: string) => translate(this.c.locale, s)
+    const editors = el(this.c.doc, 'div', 'sd-editors')
+    editors.append(el(this.c.doc, 'div', 'sd-group', t('Редакторы')))
+    const all = button(this.c, 'selector', t('Все редакторы'), 'empty')
+    all.className = 'sd-item'
+    all.append(el(this.c.doc, 'span', '', all.title))
+    all.disabled = !!this.a.child || !this.c.registry.size || !this.enabled('selector')
+    all.onclick = () => {
+      this.node.replaceChildren()
+      this.node.classList.remove('sd-menu')
+      this.palette(false)
+      this.position()
+      this.node.querySelector<HTMLElement>('input,button:enabled')?.focus()
+    }
+    editors.append(
+      all,
+      el(this.c.doc, 'div', 'sd-sep'),
+      el(this.c.doc, 'div', 'sd-group', t('Закреплённые')),
+    )
+    if (!this.a.pins.length)
+      editors.append(el(this.c.doc, 'div', 'sd-empty', t('Нет закреплённых редакторов')))
+    for (const id of this.a.pins) {
+      const item = this.c.registry.get(id)
+      const b = button(this.c, 'select', item?.name ?? id, 'empty', item?.icon)
+      b.dataset.content = id
+      b.className = 'sd-item'
+      b.append(el(this.c.doc, 'span', '', b.title))
+      b.disabled = !!this.a.child || !this.enabled('replaceContentReference')
+      b.setAttribute('aria-current', String(this.a.content === id))
+      b.onclick = () => {
+        this.close()
+        this.action('select', id)
+      }
+      editors.append(b)
+    }
+    this.node.append(editors)
     actions.setAttribute('role', 'menu')
-    actions.setAttribute('aria-label', 'Действия')
-    actions.append(el(this.c.doc, 'div', 'sd-group', 'Действия'))
+    actions.setAttribute('aria-label', t('Действия'))
+    actions.append(el(this.c.doc, 'div', 'sd-group', t('Действия')))
     this.node.append(actions)
     const item = (key: string, name: string, symbol: IconName, disabled = false) => {
+      name = t(name)
       const b = button(this.c, key, name, symbol)
       b.className = 'sd-item'
       b.setAttribute('role', 'menuitem')
       b.disabled = disabled || !this.enabled(key)
       b.append(el(this.c.doc, 'span', '', name))
       b.onclick = () => {
-        if (key === 'selector' || key === 'pins') {
-          this.node.replaceChildren()
-          this.node.classList.remove('sd-menu')
-          this.palette(key === 'pins')
-          this.position()
-          this.node.querySelector<HTMLElement>('input,button:enabled')?.focus()
-          return
-        }
         this.close()
         this.action(key, key === 'collapse' ? 'horizontal' : undefined)
       }
@@ -191,6 +220,7 @@ export class Popup {
       item('collapseVertical', 'Свернуть вертикально', 'collapse', !!mode)
       item('collapse', 'Свернуть горизонтально', 'collapse', !!mode)
     }
+    sep()
     item('maximize', mode ? 'Вернуть раскладку' : 'Увеличить зону', mode ? 'unmaximize' : 'maximize')
     item('focus', 'Сфокусироваться на зоне', 'focus')
     sep()
@@ -199,41 +229,21 @@ export class Popup {
     item('newWindow', 'Открыть в новом окне', 'empty', !!mode)
     sep()
     item('close', 'Закрыть док', 'close', !!mode)
-    if (this.anchor.closest<HTMLElement>('.sd-notch')?.dataset.density !== 'full') {
-      sep()
-      item('selector', 'Редакторы', 'empty', !!this.a.child || !this.c.registry.size)
-      item('pins', 'Закреплённые редакторы', 'pins', !this.a.pins.length || !!this.a.child)
+    const panel = el(this.c.doc, 'div', 'sd-style')
+    panel.append(el(this.c.doc, 'div', 'sd-group', t('Контроллер')))
+    const positions = positionPanel(
+      this.c.doc,
+      () => this.a.positions ?? {},
+      this.setPositions,
+      this.c.locale,
+      this.c.positions ?? {},
+      this.a.control,
+    )
+    if (!this.enabled('positions')) {
+      positions.inert = true
+      for (const b of positions.querySelectorAll('button')) b.disabled = true
     }
-    const panel = customize(this.c.doc, this.a, this.setControl)
-    if (!this.enabled('control'))
-      for (const el of panel.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('select,button'))
-        el.disabled = true
-    const details = el(this.c.doc, 'details', 'sd-positions')
-    details.append(el(this.c.doc, 'summary', '', 'Позиции панели'))
-    for (const key of ['expanded', 'collapsed'] as const) {
-      const label = key === 'expanded' ? 'Expanded' : 'Collapsed'
-      const inherited = this.c.positions?.[key] ?? this.a.control
-      const picker = positionPicker(this.c.doc, label, this.a.positions?.[key] ?? inherited, (p) => {
-        this.setPositions({ ...this.a.positions, [key]: p })
-        refresh()
-      })
-      const reset = el(this.c.doc, 'button', 'sd-item', 'Наследовать')
-      const refresh = () => {
-        picker.select(this.a.positions?.[key] ?? inherited)
-        reset.disabled = !this.a.positions?.[key] || !this.enabled('positions')
-      }
-      reset.onclick = () => {
-        const prefs = { ...this.a.positions }
-        delete prefs[key]
-        this.setPositions(prefs)
-        refresh()
-      }
-      refresh()
-      if (!this.enabled('positions')) picker.group.inert = true
-      details.append(el(this.c.doc, 'div', 'sd-group', label), picker.group, reset)
-    }
-    details.ontoggle = () => this.position()
-    panel.append(details)
+    panel.append(positions)
     this.node.append(panel)
   }
   private palette(onlyPins: boolean) {
@@ -243,8 +253,8 @@ export class Popup {
     this.node.style.width = px(width)
     if (p.iconSize) this.node.style.setProperty('--sd-icon-size', px(p.iconSize))
     const search = el(doc, 'input', '')
-    search.placeholder = 'Поиск'
-    search.setAttribute('aria-label', 'Поиск содержимого')
+    search.placeholder = translate(this.c.locale, 'Поиск')
+    search.setAttribute('aria-label', translate(this.c.locale, 'Поиск содержимого'))
     const grid = el(doc, 'div', 'sd-options')
     const columns =
       p.layout === 'list' || onlyPins
@@ -273,7 +283,8 @@ export class Popup {
         if (!groups.has(category)) groups.set(category, [])
         groups.get(category)!.push(item)
       }
-      if (!groups.size) grid.append(el(doc, 'div', 'sd-group', 'Ничего не найдено'))
+      if (!groups.size)
+        grid.append(el(doc, 'div', 'sd-group', translate(this.c.locale, 'Ничего не найдено')))
       const listNames = [...groups.keys()]
       const panels = custom
         ? sections(this.c, grid, listNames, !!search.value.trim())
@@ -298,7 +309,9 @@ export class Popup {
           const pin = button(
             this.c,
             'pin',
-            (pinned ? 'Снять закрепление ' : 'Закрепить ') + item.name,
+            (pinned
+              ? translate(this.c.locale, 'Снять закрепление ')
+              : translate(this.c.locale, 'Закрепить ')) + item.name,
             'pin',
           )
           pin.disabled = !this.enabled('pin')
@@ -309,7 +322,10 @@ export class Popup {
             this.action('pin', item.id)
             const active = this.a.pins.includes(item.id)
             pin.setAttribute('aria-pressed', String(active))
-            pin.title = (active ? 'Снять закрепление ' : 'Закрепить ') + item.name
+            pin.title =
+              (active
+                ? translate(this.c.locale, 'Снять закрепление ')
+                : translate(this.c.locale, 'Закрепить ')) + item.name
             pin.setAttribute('aria-label', pin.title)
           }
           wrap.onmousedown = (e) => {

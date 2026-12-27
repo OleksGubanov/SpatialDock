@@ -36,7 +36,7 @@ export async function activity(p, use, shot) {
   await panel('B').locator('[data-action=menu]').click()
   await p.mouse.move(100, 350)
   assert.equal(await id(), 'B')
-  await p.locator('.sd-style [name=side]').selectOption('bottom')
+  await p.locator('.sd-style [data-state=expanded] [data-side=bottom]').first().click()
   await p.keyboard.press('Escape')
   assert.equal(await panel('B').locator('.sd-notch').getAttribute('data-side'), 'bottom')
   assert.equal(await panel('A').locator('.sd-notch').getAttribute('data-side'), 'top')
@@ -167,7 +167,9 @@ export async function tips(p, use, begin, shot) {
     assert.equal((await b.locator('.sd-corner').first().boundingBox()).width, 24)
     assert.equal(await b.locator('.sd-corner').count(), 4)
   }
-  console.log('A08 A09 window inheritance and reset, 16 real gestures on integrated and double-stroke tips')
+  console.log(
+    'A08 A09 window inheritance and reset, 16 real gestures on integrated and double-stroke tips',
+  )
 }
 
 export async function pointerAPI(p) {

@@ -1,3 +1,4 @@
+import { translate } from './locale.js'
 import { el, px, type Context, type PaletteSection } from './controls.js'
 
 // Keep the legacy flat list when no section geometry is supplied. Only the
@@ -47,7 +48,7 @@ export function sections(c: Context, grid: HTMLElement, names: string[], compact
     const spec = find(name)
     const node = el(c.doc, 'section', 'sd-section')
     node.dataset.category = name
-    node.setAttribute('aria-label', name || 'Содержимое')
+    node.setAttribute('aria-label', name || translate(c.locale, 'Содержимое'))
     if (spec && !stacked) {
       const col = cell(spec.column),
         row = cell(spec.row),

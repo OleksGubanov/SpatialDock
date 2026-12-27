@@ -1,5 +1,6 @@
 import {
   adjacent,
+  orientedPosition,
   axisOf,
   clamp,
   cross,
@@ -80,7 +81,10 @@ function project(
   for (const a of s.areas) {
     const i = from.get(a)!,
       j = to.get(a)!
-    if (preserveLocks && sizeLocked(a, axis)) {
+    if (
+      preserveLocks &&
+      (sizeLocked(a, axis) || (reopen && a.id !== reopen.id && a.rules?.capabilities?.resize === false))
+    ) {
       const width = span(a.rect, axis)
       arcs.push([i, j, width], [j, i, -width])
     }
@@ -212,6 +216,9 @@ export function resized(s: Layout, a: Area, axis: Axis, original: Area['rect'], 
     }
   }
 }
+function protectedSize(a: Area, axis: Axis) {
+  return sizeLocked(a, axis) || a.rules?.capabilities?.resize === false
+}
 function resizeStrip(s: Layout, a: Area, side: Side, value: number, m: Metrics) {
   const axis = axisOf(side),
     lo = start(axis),
@@ -225,7 +232,10 @@ function resizeStrip(s: Layout, a: Area, side: Side, value: number, m: Metrics) 
       !b.collapsed || axisOf(b.collapsed.side) !== axis || b === a,
       'Сначала разверните соседнюю полосу',
     )
-    if (b !== a) ensure(edge !== side, 'Граница связана с другим доком')
+    if (b !== a) {
+      ensure(edge !== side, 'Граница связана с другим доком')
+      ensure(!protectedSize(b, axis), 'Размер соседнего дока закреплён')
+    }
     const length = minimum(b, axis, m)
     if (edge === hi) min = Math.max(min, b.rect[lo] + length)
     else max = Math.min(max, b.rect[hi] - length)
@@ -303,7 +313,10 @@ export function collapse(
   preferredSide?: Side,
 ) {
   ensure(!a.collapsed, 'Док уже свёрнут')
-  const preferred = a.positions?.collapsed?.side ?? preferredSide ?? a.control.side
+  const position = orientation
+    ? orientedPosition(a.positions, 'collapsed', orientation === 'vertical')
+    : a.positions?.collapsed
+  const preferred = position?.side ?? preferredSide ?? a.positions?.collapsed?.side ?? a.control.side
   const endAligned = (a.positions?.collapsed?.align ?? a.control.align) === 'end'
   const side =
     orientation === 'vertical' && axisOf(preferred) !== 'x'
@@ -405,6 +418,13 @@ export function restore(s: Layout, a: Area, m: Metrics) {
     for (const b of trial.areas) {
       const change = changes.get(b.id)
       if (!change || !sameRect(b.rect, change.after)) continue
+      if (
+        b.id !== a.id &&
+        (['x', 'y'] as const).some(
+          (k) => span(b.rect, k) !== span(change.before, k) && protectedSize(b, k),
+        )
+      )
+        continue
       b.rect = change.before
       changes.delete(b.id)
     }
@@ -418,6 +438,7 @@ export function restore(s: Layout, a: Area, m: Metrics) {
       }
     }
   }
+  const blocked = [...boundary(s, a, edge, false).keys()].some((b) => b !== a && protectedSize(b, axis))
   const desired = Math.round(ratio * size(s, axis))
   const share = Math.max(m.across, Math.floor(size(s, axis) / s.areas.length))
   try {
@@ -439,6 +460,11 @@ export function restore(s: Layout, a: Area, m: Metrics) {
       }
     } catch {
       // Keep the validated minimum when there is no room for the preference.
+    }
+    // Removing the flag alone would leave a locked neighbour blocking Restore.
+    if (blocked && desired > thickness(a, m)) {
+      const restored = next.areas.find((b) => b.id === a.id)!
+      ensure(span(restored.rect, axis) > thickness(a, m), 'Размер соседнего дока закреплён')
     }
     Object.assign(s, next)
   }

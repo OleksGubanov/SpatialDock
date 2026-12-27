@@ -1,3 +1,5 @@
+import { t, labels } from './language.js'
+import { translate } from '../dist/renderer/index.js'
 import { preset } from './layouts.js'
 
 // A small host example. Keep selection independent of hover while the
@@ -6,8 +8,9 @@ export function dockSettings(container, current) {
   const panel = document.createElement('details')
   panel.id = 'dock-settings'
   panel.innerHTML = `
-    <summary>Док и его соседи</summary>
-    <label>Док<select name="dock"></select></label>
+    <summary>Размеры и ограничения дока</summary>
+    <div class="dock-help">Настройки применяются к выбранному доку. Выравнивание затрагивает соседей по ряду или колонке.</div>
+    <label>Выбранный док<select name="dock"></select></label>
     <div class="equalize"><button name="columns">Равная ширина</button><button name="rows">Равная высота</button></div>
     <label>Фиксация<select name="lock">
       <option value="none">Нет</option><option value="width">Ширина</option>
@@ -16,9 +19,10 @@ export function dockSettings(container, current) {
     <label>Мин. ширина, px<input name="minWidth" type="number" min="0" max="8192"></label>
     <label>Мин. высота, px<input name="minHeight" type="number" min="0" max="8192"></label>
     <fieldset><legend>Разрешить</legend></fieldset>
-    <button name="nest">Вложить Grid</button>
+    <button name="nest">Вложить сетку</button>
     <button name="clear">Сбросить ограничения</button>
     <p role="alert"></p>`
+  labels(panel)
   const get = (name) => panel.querySelector('[name=' + name + ']')
   const selected = get('dock')
   const message = panel.querySelector('p')
@@ -31,7 +35,7 @@ export function dockSettings(container, current) {
   }
   for (const [key, title] of Object.entries(caps)) {
     const row = document.createElement('label')
-    row.textContent = title
+    row.textContent = t(title)
     const field = document.createElement('input')
     field.name = key
     field.type = 'checkbox'
@@ -46,7 +50,7 @@ export function dockSettings(container, current) {
     const { areas } = current().core.layout
     const id = selected.value
     selected.replaceChildren(
-      ...areas.map((a, i) => new Option(a.id.length > 10 ? 'Док ' + (i + 1) : a.id, a.id)),
+      ...areas.map((a, i) => new Option(a.id.length > 10 ? t('Док ') + (i + 1) : a.id, a.id)),
     )
     if (areas.some((a) => a.id === id)) selected.value = id
     const dock = areas[selected.selectedIndex]
@@ -61,7 +65,7 @@ export function dockSettings(container, current) {
   const run = (cmd) => {
     const r = current().renderer.run(cmd)
     refresh()
-    if (!r.ok) message.textContent = r.reason
+    if (!r.ok) message.textContent = translate(document.documentElement.lang, r.reason)
   }
   for (const k of ['columns', 'rows'])
     get(k).onclick = () => {

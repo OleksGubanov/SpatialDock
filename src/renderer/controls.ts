@@ -1,3 +1,4 @@
+import { translate } from './locale.js'
 import {
   horizontal,
   sideOf,
@@ -5,6 +6,8 @@ import {
   type Mode,
   type Side,
   type ControllerPositions,
+  type Control,
+  orientedPosition,
 } from '../core/index.js'
 import { type Appearance, icon, type IconName, type IconFactory } from '../themes/index.js'
 export interface Content {
@@ -47,6 +50,8 @@ export interface Palette {
   padding?: number
 }
 export interface Context {
+  locale: import('./locale.js').Locale
+  style: Partial<Pick<Control, 'display' | 'order'>>
   positions?: ControllerPositions
   vertical: NonNullable<Appearance['vertical']>
   showCollapse: boolean
@@ -111,7 +116,9 @@ export function measure(root: HTMLElement) {
     border = read('border-width', 1)
   const depth = Math.max(hit + 4, read('notch-depth', 32)),
     shoulder = radius + padding
-  const interactive = hit + gap + 2 * Math.max(2, padding)
+  const frameRadius = Math.max(0, read('dock-radius', 3))
+  const interactive =
+    gap + Math.max(2 * frameRadius, read('interactive-minimum', 32), hit + 2 * Math.max(2, padding))
   const strip = Math.max(interactive, depth + gap, read('collapsed-thickness', 36))
   const along = interactive
   const across = Math.max(64, depth + gap + 2 * border + 16)
@@ -132,7 +139,7 @@ export function measure(root: HTMLElement) {
     border,
     depth,
     shoulder,
-    frameRadius: read('dock-radius', 3),
+    frameRadius,
     strip,
     along,
     across,
@@ -181,19 +188,16 @@ export function notch(
   m: Sizing,
   last?: DOMStringMap,
 ) {
+  const t = (s: string) => translate(c.locale, s)
   const folded = !!a.collapsed && !mode
   const key = folded ? 'collapsed' : 'expanded'
   const pref = a.positions?.[key] ?? c.positions?.[key] ?? a.control
   let side = folded ? sideOf(a) : pref.side
   const available = (k: Side) => (horizontal(k) ? width : height)
   const basic = 2 * m.corner + 2 * m.shoulder + 3 * m.hit + 2 * m.space + 12
-  const alternate = horizontal(side)
-    ? pref.align === 'end'
-      ? 'right'
-      : 'left'
-    : pref.align === 'end'
-      ? 'bottom'
-      : 'top'
+  const choice = (vertical: boolean) =>
+    orientedPosition(a.positions, key, vertical) ?? orientedPosition(c.positions, key, vertical)
+  const alternate = choice(horizontal(side))?.side ?? (horizontal(side) ? 'left' : 'top')
   const margin = Math.max(2, m.space)
   const rotated = last?.side === alternate
   if (
@@ -204,21 +208,23 @@ export function notch(
     side = alternate
   }
   const vertical = !horizontal(side)
-  const { align } = pref
-  const { order, display } = a.control
+  const actual = choice(vertical)
+  if (actual) side = actual.side
+  const align = actual?.align ?? (horizontal(pref.side) !== vertical ? pref.align : 'start')
+  const { order, display } = { ...a.control, ...c.style }
   const orientation = c.vertical
   const host = el(c.doc, 'div', 'sd-notch')
   host.dataset.vertical = String(vertical)
   host.dataset.side = side
   const row = el(c.doc, 'div', 'sd-controls')
   row.setAttribute('role', 'group')
-  row.setAttribute('aria-label', 'Управление доком ' + a.id)
+  row.setAttribute('aria-label', t('Управление доком ') + a.id)
   const current = a.content ? c.registry.get(a.content) : undefined
   const name =
     current?.name ??
     a.content ??
-    'Док ' + (/^[a-f0-9]{8}-/.test(a.id) ? a.id.slice(0, 4).toUpperCase() : a.id)
-  const grip = button(c, 'grip', 'Перенести док', 'grip')
+    t('Док ') + (/^[a-f0-9]{8}-/.test(a.id) ? a.id.slice(0, 4).toUpperCase() : a.id)
+  const grip = button(c, 'grip', t('Перенести док'), 'grip')
   grip.disabled = !!mode
   const selector = button(c, 'selector', name, 'empty', current?.icon)
   selector.disabled = !c.registry.size || !!a.child
@@ -226,12 +232,12 @@ export function notch(
   const collapse = button(
     c,
     'collapse',
-    folded ? 'Развернуть док' : 'Свернуть док',
+    folded ? t('Развернуть док') : t('Свернуть док'),
     folded ? 'restore' : 'collapse',
   )
   collapse.disabled = !!mode
   collapse.setAttribute('aria-expanded', String(!folded))
-  const menu = button(c, 'menu', 'Команды дока', 'more')
+  const menu = button(c, 'menu', t('Команды дока'), 'more')
   menu.setAttribute('aria-haspopup', 'dialog')
   const { hit, space, corner, shoulder, border } = m
   const limit = (vertical ? height : width) - corner * 2 - shoulder * 2
@@ -253,10 +259,11 @@ export function notch(
   host.dataset.density = density
   if (density === 'minimal' || density === 'unified') {
     const one = density === 'unified'
+    menu.replaceChildren(glyph(c, 'empty', current?.icon))
+    menu.title = name
+    menu.setAttribute('aria-label', name + t(' · Команды дока'))
     if (one) {
       menu.dataset.unified = ''
-      menu.title = name
-      menu.setAttribute('aria-label', name + ' · Команды дока')
       menu.oncontextmenu = (e) => {
         e.preventDefault()
         menu.click()
@@ -293,12 +300,15 @@ export function notch(
   }
   const textOnly = display === 'text'
   const maxText = sideways
-    ? Math.min(155, width - 2 * border - 40 - (textOnly ? 0 : hit) - 12)
-    : Math.min(160, textRoom + (textOnly ? hit - 4 : 0))
+    ? width - 2 * border - 40 - (textOnly ? 4 : hit) - 12
+    : textRoom + (textOnly ? hit - 4 : 0)
   const text =
-    display === 'icon' || (vertical && orientation === 'icon') || maxText < 30 || (folded && sideways)
+    display === 'icon' ||
+    (vertical && orientation === 'icon') ||
+    (folded && sideways) ||
+    natural > maxText
       ? 0
-      : Math.min(natural, maxText)
+      : natural
   if (text && textOnly) selector.replaceChildren()
   if (text) {
     const title = el(c.doc, 'span', 'sd-title', name)
@@ -331,7 +341,7 @@ export function notch(
     return btn
   })
   if (hidden && pinCount > 0) {
-    const overflow = button(c, 'pins', 'Все закрепления', 'pins')
+    const overflow = button(c, 'pins', t('Все закрепления'), 'pins')
     overflow.setAttribute('aria-haspopup', 'dialog')
     pins.push(overflow)
   }
@@ -348,23 +358,7 @@ export function notch(
   host.append(outline.svg, row)
   // With all pins and the full title visible, an aligned controller can
   // keep its DOM until the available length falls below this threshold.
-  const full =
-    display === 'icon' || (vertical && orientation === 'icon') || text === Math.min(natural, 160)
-  if (side === 'top' && align === 'start' && text && !hidden) {
-    const title = selector.querySelector<HTMLElement>('.sd-title')!
-    const base = length - text
-    let last = text
-    const resizeTitle = (width: number) => {
-      const next = Math.min(160, natural!, width - 2 * corner - base)
-      if (last === next) return
-      last = next
-      title.style.width = px(next)
-      selector.style.width = px(selSize + next - text)
-      host.style.width = px(base + next)
-      outline.update(base + next)
-    }
-    return { host, side, depth, reusable: base + 2 * corner + 30, resizeTitle }
-  }
+  const full = display === 'icon' || (vertical && orientation === 'icon') || text === natural
   const reusable =
     !sideways && !hidden && full && density === 'full' && side === 'top' ? length + corner * 2 : Infinity
   return { host, side, depth, reusable }

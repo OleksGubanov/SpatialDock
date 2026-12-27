@@ -49,7 +49,9 @@ import {
   span,
   type Area,
   type ControllerPositions,
-  validPosition,
+  validPositions,
+  orientedPosition,
+  type Control,
   type Algorithm,
   type Command,
   type Guard,
@@ -75,15 +77,17 @@ import { Popup } from './popup.js'
 import { appearanceRules, type Appearance, type IconFactory, type IconName } from '../themes/index.js'
 export type { PaletteSection } from './controls.js'
 export type { Content, Palette }
+import { translate, type Locale } from './locale.js'
+export { translate, type Locale } from './locale.js'
+export { positionPanel } from './customize.js'
 export { positionPicker } from './position.js'
 function positions(value: ControllerPositions = {}) {
-  ensure(
-    Object.entries(value).every(([k, p]) => ['expanded', 'collapsed'].includes(k) && validPosition(p)),
-    'Некорректная позиция контроллера',
-  )
+  ensure(validPositions(value), 'Некорректная позиция контроллера')
   return structuredClone(value)
 }
 export interface Options {
+  locale?: Locale
+  controllerStyle?: Partial<Pick<Control, 'display' | 'order'>>
   controllerPositions?: ControllerPositions
   algorithm?: Algorithm
   showCollapse?: boolean
@@ -123,7 +127,6 @@ interface View {
   entering?: boolean
   pendingSize?: boolean
   failure?: { id: string; node: HTMLElement }
-  resizeTitle?: (width: number) => void
   reusable?: number
   chrome?: string
   rect?: string
@@ -199,6 +202,8 @@ export class DockRenderer {
     )
       throw Error('Повтор или пустой тип содержимого')
     this.c = {
+      locale: options.locale ?? 'ru',
+      style: { ...options.controllerStyle },
       positions: positions(options.controllerPositions),
       doc,
       vertical: options.appearance?.vertical ?? 'rotated',
@@ -230,6 +235,7 @@ export class DockRenderer {
     this.events = new win.AbortController()
     const signal = this.events.signal
     this.root = el(doc, 'div', 'sd-root')
+    this.root.lang = this.c.locale
     this.root.dataset.sdTheme = this.c.theme
     if (options.appearance) this.applyAppearance(options.appearance)
     this.#authority = bind(
@@ -258,6 +264,7 @@ export class DockRenderer {
       () => this.options.snapThreshold,
       () => this.options.doubleClickBoundary,
       (name, detail) => this.emit(name, detail),
+      (value) => translate(this.c.locale, value),
     )
     doc.addEventListener(
       'keydown',
@@ -323,6 +330,14 @@ export class DockRenderer {
         if (id && this.views.get(id)?.host === host) this.reportSize(id, host, this.gestures.busy)
       }
     })
+    doc.fonts?.addEventListener(
+      'loadingdone',
+      () => {
+        for (const v of this.views.values()) v.chrome = undefined
+        this.refresh()
+      },
+      { signal },
+    )
     this.observer.observe(this.root)
     this.fitViewport()
     this.off = core.subscribe(() => {
@@ -332,6 +347,22 @@ export class DockRenderer {
   }
   get isDragging(): boolean {
     return this.gestures.busy || Array.from(this.views.values()).some((v) => v.child?.isDragging)
+  }
+  setLocale(locale: Locale) {
+    for (const r of this.family) {
+      r.popup?.close(false)
+      r.options.locale = r.c.locale = locale
+      r.root.lang = locale
+      r.toast?.remove()
+      r.refresh()
+    }
+  }
+  setControllerStyle(value: Options['controllerStyle'] = {}) {
+    for (const r of this.family) {
+      r.options.controllerStyle = { ...value }
+      r.c.style = { ...value }
+      r.render()
+    }
   }
   setControllerPositions(value: ControllerPositions = {}) {
     const next = positions(value)
@@ -498,7 +529,7 @@ export class DockRenderer {
   private error(reason: string) {
     this.report(reason)
     this.toast?.remove()
-    const node = (this.toast = el(this.c.doc, 'div', 'sd-hint', reason))
+    const node = (this.toast = el(this.c.doc, 'div', 'sd-hint', translate(this.c.locale, reason)))
     node.setAttribute('role', 'status')
     Object.assign(node.style, { bottom: '12px', left: '12px', maxWidth: 'min(410px,90%)' })
     this.root.append(node)
@@ -511,7 +542,10 @@ export class DockRenderer {
     if (cmd.type === 'split' && this.options.onSplit)
       cmd = { ...cmd, content: this.options.onSplit(area(this.core.layout, cmd.id)) }
     if (cmd.type === 'collapse' && !cmd.preferredSide && this.c.positions?.collapsed) {
-      const { side, align } = this.c.positions.collapsed
+      const { side, align } =
+        (cmd.orientation &&
+          orientedPosition(this.c.positions, 'collapsed', cmd.orientation === 'vertical')) ??
+        this.c.positions.collapsed
       // A corner preference also breaks ties on the perpendicular axis.
       const preferredSide =
         cmd.orientation === 'vertical' && horizontal(side)
@@ -541,7 +575,6 @@ export class DockRenderer {
         this.popup.close()
         return
       }
-      const group = makeId()
       this.popup = new Popup(
         this.c,
         b,
@@ -551,15 +584,6 @@ export class DockRenderer {
         () => {
           this.popup = undefined
           this.activity.popup(this.root)
-        },
-        (patch) => {
-          this.editing = true
-          try {
-            const result = this.run({ type: 'control', id: a.id, patch, group })
-            if (result.ok) a.control = area(result.layout, a.id).control
-          } finally {
-            this.editing = false
-          }
         },
         (name) => this.enabled(a, name),
         (positions) => {
@@ -971,7 +995,9 @@ export class DockRenderer {
       ensure(!this.windows.has(win), 'Окно уже подключено')
       const d = win.document
       if (!target.external) {
-        d.title = 'SpatialDock · ' + (this.c.registry.get(a.content ?? '')?.name ?? 'Док ' + label(id))
+        d.title =
+          'SpatialDock · ' +
+          (this.c.registry.get(a.content ?? '')?.name ?? translate(this.c.locale, 'Док ') + label(id))
         for (const style of this.c.doc.querySelectorAll<HTMLLinkElement | HTMLStyleElement>(
           'style,link[rel=stylesheet]',
         )) {
@@ -1064,7 +1090,6 @@ export class DockRenderer {
       frame = el(doc, 'div', 'sd-frame'),
       host = el(doc, 'div', 'sd-content')
     wrapper.dataset.id = a.id
-    wrapper.setAttribute('aria-label', 'Док ' + label(a.id))
     frame.append(host)
     wrapper.append(frame)
     this.plane.append(wrapper)
@@ -1113,7 +1138,8 @@ export class DockRenderer {
         slot = { node, meta, instanceId }
         v.slots.set(type, slot)
       } catch (error) {
-        const message = 'Содержимое «' + type + '» недоступно'
+        const message =
+          translate(this.c.locale, 'Содержимое «') + type + translate(this.c.locale, '» недоступно')
         const node = el(doc, 'div', 'sd-unavailable', message)
         node.setAttribute('role', 'status')
         v.failure = { id: type, node }
@@ -1168,15 +1194,22 @@ export class DockRenderer {
       if (!preview) this.mount(v, a)
       return
     }
+    wrapper.setAttribute('aria-label', translate(this.c.locale, 'Док ') + label(a.id))
     wrapper.dataset.active = String(a.id === this.active)
     wrapper.dataset.collapsed = String(folded)
     wrapper.dataset.focus = String(focus)
     const r = a.rect
     const width = mode
-        ? Math.max(this.root.clientWidth, focus ? 0 : horizontal(a.control.side) ? m.along : m.across)
+        ? Math.max(
+            this.root.clientWidth,
+            focus ? 0 : Math.max(m.interactive, horizontal(a.control.side) ? m.along : m.across),
+          )
         : span(r, 'x'),
       height = mode
-        ? Math.max(this.root.clientHeight, focus ? 0 : horizontal(a.control.side) ? m.across : m.along)
+        ? Math.max(
+            this.root.clientHeight,
+            focus ? 0 : Math.max(m.interactive, horizontal(a.control.side) ? m.across : m.along),
+          )
         : span(r, 'y')
     box(wrapper, mode ? 0 : r.left, mode ? 0 : r.top, width, height)
     const last = frame.querySelector<HTMLElement>(':scope > .sd-notch')?.dataset
@@ -1191,23 +1224,21 @@ export class DockRenderer {
     const barSide = folded ? sideOf(a) : a.control.side
     const major = horizontal(barSide) ? w : h,
       minor = horizontal(barSide) ? h : w
-    // Reserve room for grip, selector, overflow, collapse and menu.
-    const room = Math.max(0, Math.floor((major - 2 * m.shoulder - 5 * m.hit - 4 * m.space - 12) / 2))
-    const radius = focus ? 0 : Math.max(0, Math.min(m.frameRadius, w / 2, h / 2, room))
-    const limit = Math.max(0, Math.min(room, w / 2, h / 2))
+    const radius = focus ? 0 : m.frameRadius
+    const limit = Math.max(0, Math.min(w / 2, h / 2))
     const integrated = style !== 'external' && !mode && !folded
     const diagonal = integrated ? Math.min(radius + m.cornerSize, limit) : 0
     const inset = focus
       ? 0
       : Math.max(0, Math.min(m.border, Math.floor((minor - m.depth) / 2), Math.floor(major / 4)))
-    const hit = Math.min(m.cornerHit, Math.floor((Math.min(width, height) - 2) / 2))
-    const edge = Math.max(1, Math.min(m.edgeHit, Math.floor(Math.min(width, height) / 3)))
+    const hit = folded ? 0 : Math.min(m.cornerHit, Math.floor((Math.min(width, height) - 2) / 2))
+    const edgeSize = Math.max(1, Math.min(m.edgeHit, Math.floor(Math.min(width, height) / 3)))
     m = { ...m, border: inset, corner: Math.max(m.corner, radius, diagonal) }
     for (const [name, value] of Object.entries({
       'dock-radius': radius,
       'border-width': inset,
       'effective-corner': hit,
-      'edge-hit-size': edge,
+      'edge-hit-size': edgeSize,
       hit: m.hit,
       cut: diagonal / Math.SQRT2,
     })) {
@@ -1217,14 +1248,13 @@ export class DockRenderer {
     wrapper.style.setProperty('--sd-diagonal', px(diagonal))
     Object.assign(host.style, { inset: px(inset) })
     v.reusable = undefined
-    v.resizeTitle = undefined
+    let reserve = hit
     let actualSide = barSide
     let panelDepth = 0
     if (!focus && !wrapper.dataset.flight) {
       const {
         host: control,
         reusable,
-        resizeTitle,
         side,
         depth,
       } = notch(this.c, a, mode, frame, width - m.gap, height - m.gap, m, last)
@@ -1240,14 +1270,14 @@ export class DockRenderer {
               a.rules?.capabilities?.move === false ||
               (!this.allowed('dock', a.id) && !this.allowed('move', a.id))
         }
-      if (control.dataset.density === 'unified') {
+      if (!folded && control.dataset.density === 'unified') {
         // Keep the single button clear of corner drag targets.
         const free = Math.max(0, Math.floor((Math.min(width, height) - m.hit - 2) / 2))
-        wrapper.style.setProperty('--sd-effective-corner', px(Math.min(hit, free)))
+        reserve = Math.min(hit, free)
+        wrapper.style.setProperty('--sd-effective-corner', px(reserve))
       }
       frame.append(control)
       v.reusable = reusable
-      v.resizeTitle = resizeTitle
       panelDepth = depth
       actualSide = side
       host.style[side] = px(depth + inset)
@@ -1295,7 +1325,10 @@ export class DockRenderer {
           }
           e.dataset.corner = corner
           e.dataset.areaId = a.id
-          e.title = 'Внутрь — разделить, наружу — расширить, Shift — объединить'
+          e.title = translate(
+            this.c.locale,
+            'Внутрь — разделить, наружу — расширить, Shift — объединить',
+          )
           wrapper.append(e)
         }
       if (a.rules?.capabilities?.resize !== false && this.allowed('resize', a.id))
@@ -1304,6 +1337,23 @@ export class DockRenderer {
           const edge = el(this.c.doc, 'div', 'sd-edge')
           edge.dataset.edge = side
           edge.style[side] = '0'
+          // At a junction split the shared square on its bisector. Both the
+          // cursor and pointerdown then use the nearest seam, even when scaled.
+          const overlap = Math.max(0, edgeSize - reserve)
+          if (overlap) {
+            const wide = horizontal(side)
+            const near = (wide ? r.left : r.top) === 0 ? 0 : overlap
+            const far = (wide ? r.right === s.width : r.bottom === s.height) ? 0 : overlap
+            const lo = px(near),
+              hi = 'calc(100% - ' + px(far) + ')'
+            const polygon = {
+              top: '0 0,100% 0,' + hi + ' 100%,' + lo + ' 100%',
+              bottom: lo + ' 0,' + hi + ' 0,100% 100%,0 100%',
+              left: '0 0,100% ' + lo + ',100% ' + hi + ',0 100%',
+              right: '0 ' + lo + ',100% 0,100% 100%,0 ' + hi,
+            }
+            edge.style.clipPath = 'polygon(' + polygon[side] + ')'
+          }
           wrapper.append(edge)
         }
     }
@@ -1327,6 +1377,8 @@ export class DockRenderer {
       mode,
       this.c.showCollapse,
       this.c.positions,
+      this.c.style,
+      this.c.locale,
       this.c.vertical,
       this.options.appearance?.cornerStyle,
       mode && [this.root.clientWidth, this.root.clientHeight],
@@ -1372,7 +1424,6 @@ export class DockRenderer {
       if (v && v.chrome === key && (v.rect === rect || reusable)) {
         if (v.rect !== rect && !mode) {
           box(v.wrapper, r.left, r.top, span(r, 'x'), span(r, 'y'))
-          v.resizeTitle?.(span(r, 'x') - m.gap)
           changed.push(v)
         }
         v.rect = rect
@@ -1404,9 +1455,9 @@ export class DockRenderer {
       }
       this.root.setAttribute('popover', 'manual')
       this.root.showPopover?.()
-      this.exit = button(this.c, 'exit', 'Выйти из фокуса', 'exit')
+      this.exit = button(this.c, 'exit', translate(this.c.locale, 'Выйти из фокуса'), 'exit')
       this.exit.className = 'sd-exit'
-      this.exit.append(el(this.c.doc, 'span', '', 'Выйти из фокуса'))
+      this.exit.append(el(this.c.doc, 'span', '', translate(this.c.locale, 'Выйти из фокуса')))
       this.exit.onclick = () => this.run({ type: 'exit' })
       this.root.append(this.exit)
       this.exit.focus()

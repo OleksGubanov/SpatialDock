@@ -12,14 +12,15 @@ export async function globalStyles(p, use, exec, begin, shot) {
   await p.evaluate(() => window.renderer.setShowCollapse(false))
   assert.deepEqual(await actions(), ['grip', 'selector', 'menu'])
   const menu = async () => first.locator('[data-action=menu]').click()
+  await p.evaluate(() => renderer.setControllerStyle({ order: 'reverse' }))
   await menu()
   const popup = p.locator('.sd-popup')
   const left = await popup.locator('.sd-actions').boundingBox()
   const right = await popup.locator('.sd-style').boundingBox()
   assert.ok(right.x > left.x + left.width)
   assert.equal(await popup.getByRole('menuitem').count(), 10)
-  await popup.locator('[name=side]').selectOption('left')
-  await popup.locator('[name=order]').selectOption('reverse')
+  assert.equal(await popup.locator('[name=side],[name=align],[name=display],[name=order]').count(), 0)
+  await popup.locator('[data-state=expanded] [data-side=left]').first().click()
   assert.equal(
     await popup
       .locator('[name=radius],[name=border],[name=vertical],[name=strip],[data-action=applyControl]')

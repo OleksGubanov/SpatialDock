@@ -151,6 +151,7 @@ export class Gestures {
     private threshold: () => number | undefined,
     private doubleClick: () => BoundaryAction | undefined,
     private notify: (event: string, detail: object) => void,
+    private t: (value: string) => string,
   ) {
     plane.ownerDocument.addEventListener(
       'keydown',
@@ -175,6 +176,7 @@ export class Gestures {
           const d = this.drag
           if (e.isComposing || e.keyCode === 229 || e.repeat || !d) return
           if (d.handle.dataset.edge && (e.key === this.modifier() || e.key === this.segmentKey())) {
+            e.preventDefault()
             const point = d.queued ?? d.lastPoint
             d.queued = undefined
             if (point)
@@ -463,20 +465,20 @@ export class Gestures {
         this.mark(primary.rect, cmd.type === 'split' ? 'split' : cmd.type === 'expand' ? 'join' : 'move')
       hint.textContent =
         (cmd.type === 'resize'
-          ? (local ? 'Сегмент · ' : '') +
-            (cmd.algorithm === 'sequential' ? 'Sequential' : 'Proportional') +
+          ? (local ? this.t('Сегмент · ') : '') +
+            this.t(cmd.algorithm === 'sequential' ? 'Последовательный' : 'Пропорциональный') +
             ' · ' +
             this.modifier() +
             ' ⇄'
           : d.closing
-            ? 'Закроется док ' + d.closing
-            : label) +
+            ? this.t('Закроется док ') + d.closing
+            : this.t(label)) +
         ' · ' +
         span(primary.rect, 'x') +
         ' × ' +
         span(primary.rect, 'y')
     } catch (error) {
-      hint.textContent = error instanceof Error ? error.message : 'Недопустимая цель'
+      hint.textContent = this.t(error instanceof Error ? error.message : 'Недопустимая цель')
       if (d.handle.dataset.edge || d.expansion) this.reflow(d.layout)
       d.expansion = undefined
       if (grip) this.reflow(d.extracted ?? d.layout, d.source.id)
