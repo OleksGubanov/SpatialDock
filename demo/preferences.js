@@ -418,7 +418,7 @@ export function preferences(node, state, theme, apply, setTheme, changeLanguage)
     make(
       'p',
       {},
-      'Уголок внутрь делит док, наружу расширяет. Shift разрешает объединение. Escape отменяет жест. Ctrl+Z и Ctrl+Shift+Z управляют историей демо.',
+      'Уголок внутрь делит док, наружу расширяет. Попадание в центр соседа с общей стороной равной длины объединяет доки. Для сложных стыков удерживайте Shift. Escape отменяет жест. Ctrl+Z и Ctrl+Shift+Z управляют историей демо.',
     ),
   )
   node.append(node.querySelector('#effects'), reset)

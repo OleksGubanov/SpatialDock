@@ -13,8 +13,8 @@ const en: Record<string, string> = {
   'Внешнее приложение отменило закрытие': 'The application cancelled closing',
   'Внешняя граница неподвижна': 'The outer edge is fixed',
   'Внутри одного дерева используйте геометрические команды': 'Use layout commands within a single tree',
-  'Внутрь — разделить, наружу — расширить, Shift — объединить':
-    'Drag inward to split, outward to expand, Shift to merge',
+  'Внутрь — разделить, в центр соседа с совпадающей стороной — объединить, к краю — расширить. Shift — явное объединение':
+    'Drag inward to split, to the centre of an aligned neighbour to merge, or towards an edge to expand. Shift requests a merge',
   'Все закрепления': 'All pins',
   'Все редакторы': 'All editors',
   'Встроенный документ не переносим': 'Embedded document cannot be moved',
@@ -43,7 +43,10 @@ const en: Record<string, string> = {
   'Доля должна быть между нулём и единицей': 'Fraction must be between zero and one',
   'Закрепить ': 'Pin ',
   Закреплённые: 'Pinned',
-  'Закроется док ': 'Closing dock ',
+  'Объединить доки': 'Merge docks',
+  'Объединить доки · закроется «{name}»': 'Merge docks · “{name}” will close',
+  'Объединить доки · соседний док закроется': 'Merge docks · the adjacent dock will close',
+  'Объединить доки · вложенное пространство закроется': 'Merge docks · the nested workspace will close',
   'Закрытие запрещено': 'Closing disabled',
   'Закрыть док': 'Close dock',
   'Замещающий док уже используется': 'Replacement dock already in use',

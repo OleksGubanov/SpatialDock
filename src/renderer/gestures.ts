@@ -65,6 +65,10 @@ function choose(d: Drag, x: number, y: number, shift: boolean): { cmd: Command; 
   }
   const b = atPoint(d.extracted ?? layout, x, y)
   if (!b) throw Error('Вне рабочей области')
+  const u = (x - b.rect.left) / span(b.rect, 'x'),
+    v = (y - b.rect.top) / span(b.rect, 'y')
+  const nearest = Math.min(u, v, 1 - u, 1 - v)
+  const central = nearest > 0.27
   if (corner) {
     if (a === b) {
       const vertical = Math.abs(x - d.x) > Math.abs(y - d.y)
@@ -94,8 +98,23 @@ function choose(d: Drag, x: number, y: number, shift: boolean): { cmd: Command; 
         : corner[1] === 'l'
           ? 'left'
           : 'right'
+    // A centre drop is an unambiguous join only when the two docks form
+    // one rectangle. Use the existing explicit merge path and removal guard.
+    const along = cross(axisOf(side))
+    const direct =
+      central &&
+      adjacent(a.rect, b.rect) === side &&
+      a.rect[start(along)] === b.rect[start(along)] &&
+      a.rect[end(along)] === b.rect[end(along)]
     return {
-      cmd: { type: 'expand', id, side, at: b.rect[side], anchor, mergeTarget: shift ? b.id : undefined },
+      cmd: {
+        type: 'expand',
+        id,
+        side,
+        at: b.rect[side],
+        anchor,
+        mergeTarget: shift || direct ? b.id : undefined,
+      },
       label: 'Расширить',
     }
   }
@@ -121,10 +140,7 @@ function choose(d: Drag, x: number, y: number, shift: boolean): { cmd: Command; 
       cmd: { type: 'dock', scope: 'edge', side: near.side, id, target: b.id, fraction: 1 / 3 },
       label: 'Вдоль ребра',
     }
-  const u = (x - b.rect.left) / span(b.rect, 'x'),
-    v = (y - b.rect.top) / span(b.rect, 'y')
-  const nearest = Math.min(u, v, 1 - u, 1 - v)
-  if (nearest > 0.27) return { cmd: { type: 'swap', id, target: b.id }, label: 'Поменять местами' }
+  if (central) return { cmd: { type: 'swap', id, target: b.id }, label: 'Поменять местами' }
   const side = nearest === u ? 'left' : nearest === v ? 'top' : nearest === 1 - u ? 'right' : 'bottom'
   const type = adjacent(a.rect, b.rect) ? 'dock' : 'move'
   return {
@@ -152,6 +168,7 @@ export class Gestures {
     private doubleClick: () => BoundaryAction | undefined,
     private notify: (event: string, detail: object) => void,
     private t: (value: string) => string,
+    private mergeHint: (target: Area) => string,
   ) {
     plane.ownerDocument.addEventListener(
       'keydown',
@@ -463,20 +480,19 @@ export class Gestures {
             this.mark(b.rect, 'move')
       } else
         this.mark(primary.rect, cmd.type === 'split' ? 'split' : cmd.type === 'expand' ? 'join' : 'move')
-      hint.textContent =
-        (cmd.type === 'resize'
-          ? (local ? this.t('Сегмент · ') : '') +
-            this.t(cmd.algorithm === 'sequential' ? 'Последовательный' : 'Пропорциональный') +
-            ' · ' +
-            this.modifier() +
-            ' ⇄'
-          : d.closing
-            ? this.t('Закроется док ') + d.closing
+      hint.textContent = d.closing
+        ? this.mergeHint(area(d.layout, d.closing))
+        : (cmd.type === 'resize'
+            ? (local ? this.t('Сегмент · ') : '') +
+              this.t(cmd.algorithm === 'sequential' ? 'Последовательный' : 'Пропорциональный') +
+              ' · ' +
+              this.modifier() +
+              ' ⇄'
             : this.t(label)) +
-        ' · ' +
-        span(primary.rect, 'x') +
-        ' × ' +
-        span(primary.rect, 'y')
+          ' · ' +
+          span(primary.rect, 'x') +
+          ' × ' +
+          span(primary.rect, 'y')
     } catch (error) {
       hint.textContent = this.t(error instanceof Error ? error.message : 'Недопустимая цель')
       if (d.handle.dataset.edge || d.expansion) this.reflow(d.layout)

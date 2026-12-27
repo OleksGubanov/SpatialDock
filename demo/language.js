@@ -110,15 +110,15 @@ const en = {
   'Толщина рамки': 'Border width',
   'Только Escape': 'Escape only',
   'Только иконка': 'Icon only',
-  'Тяните угол A в B. Повторите с Shift, чтобы объединить доки.':
-    'Drag a corner of A into B. Repeat with Shift to merge.',
+  'Потяните угол A в центр B для объединения или к краю B для расширения.':
+    'Drag a corner of A to the centre of B to merge, or to its edge to expand.',
   Тёмная: 'Dark',
   'Тёмная тема': 'Dark theme',
   Уголки: 'Corners',
-  'Уголок внутрь делит док, наружу расширяет. Shift разрешает объединение. Escape отменяет жест. Ctrl+Z и Ctrl+Shift+Z управляют историей демо.':
-    'Drag a corner inward to split, outward to expand. Hold Shift to merge. Escape cancels. Ctrl+Z and Ctrl+Shift+Z control demo history.',
-  'Уголок внутрь — разделить, наружу — расширить  ·  Shift — объединить':
-    'Drag inward to split, outward to expand  ·  Shift to merge',
+  'Уголок внутрь делит док, наружу расширяет. Попадание в центр соседа с общей стороной равной длины объединяет доки. Для сложных стыков удерживайте Shift. Escape отменяет жест. Ctrl+Z и Ctrl+Shift+Z управляют историей демо.':
+    'Drag a corner inward to split, outward to expand. Drop in the centre of a neighbour sharing a full side to merge. Hold Shift for complex junctions. Escape cancels. Ctrl+Z and Ctrl+Shift+Z control demo history.',
+  'Уголок внутрь — разделить, к краю — расширить, в центр соседа или с Shift — объединить':
+    'Drag inward to split, to an edge to expand, to an aligned centre or with Shift to merge',
   Управление: 'Controls',
   'Хранилище недоступно. Изменения остаются до закрытия страницы.':
     'Storage unavailable. Changes last until the page closes.',

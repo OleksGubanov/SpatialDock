@@ -19,10 +19,67 @@ try {
     console.log('Live page matches gh-pages/index.html byte for byte', actual.length)
   }
   const meta = await page.locator('meta[name=spatialdock-version]').getAttribute('content')
-  assert.equal(meta, '26.8.1')
+  assert.equal(meta, '26.8.2')
   assert.equal(await page.locator('#algorithm').inputValue(), 'proportional')
-  await page.locator('[data-name=Non-slicing]').click()
   const panels = page.locator('.sd-area:visible')
+  // Reproduce the owner's gestures against the actual deployed bundle.
+  await page.locator('[data-name=Chain]').click()
+  await page.locator('#reset').click()
+  const layoutRects = () =>
+    page
+      .locator('section:visible .sd-area:not([data-flight=away])')
+      .evaluateAll((nodes) =>
+        nodes.map((n) => [
+          n.dataset.id,
+          n.offsetLeft,
+          n.offsetTop,
+          n.offsetWidth,
+          n.offsetHeight,
+          n.dataset.collapsed,
+        ]),
+      )
+  const second = panels.nth(1)
+  const anchorStart = await layoutRects()
+  const left = await second.locator('[data-edge=left]').boundingBox()
+  const x = left.x + left.width / 2,
+    y = left.y + left.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  for (const d of [50, 160, 180, 195, 210, 240, 265, 300, 0, -65, 0, 90]) {
+    await page.mouse.move(x + d, y)
+    await page.evaluate(() => new Promise(requestAnimationFrame))
+    const now = await layoutRects()
+    assert.equal(now[1][1] + now[1][3], anchorStart[1][1] + anchorStart[1][3])
+    assert.deepEqual(now.slice(2), anchorStart.slice(2))
+    if (!d) assert.deepEqual(now, anchorStart)
+  }
+  const last = await layoutRects()
+  assert.equal(last[1][1], anchorStart[1][1] + 90)
+  await page.mouse.up()
+  assert.deepEqual(await layoutRects(), last)
+  await page.locator('#undo').click()
+  assert.deepEqual(await layoutRects(), anchorStart)
+  await page.locator('[data-name=Columns]').click()
+  await page.locator('#reset').click()
+  const pair = await layoutRects()
+  const target = await second.boundingBox()
+  await panels.first().locator('[data-corner=tr]').hover()
+  await page.mouse.down()
+  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 8 })
+  assert.equal(await page.locator('.sd-hint[data-closing=B]').count(), 1)
+  assert.equal(await page.locator('.sd-hint[data-closing=B]').innerText(), 'Объединить доки')
+  const preview = await layoutRects()
+  assert.deepEqual(preview, [['A', 0, 0, pair[0][3] + pair[1][3], pair[0][4], 'false']])
+  await page.mouse.up()
+  assert.equal(await panels.count(), 1)
+  assert.deepEqual(await layoutRects(), preview)
+  await page.locator('#undo').click()
+  assert.deepEqual(await layoutRects(), pair)
+  await page.locator('#redo').click()
+  assert.deepEqual(await layoutRects(), preview)
+  await page.locator('#undo').click()
+  console.log('Live 26.8.2 H1 Chain anchor + H2 Columns corner merge without Shift, preview, undo, redo')
+  await page.locator('[data-name=Non-slicing]').click()
   assert.equal(await panels.count(), 5)
   assert.equal(await panels.first().locator('[data-action=collapse]').count(), 0)
   await panels.first().locator('[data-action=menu]').click()

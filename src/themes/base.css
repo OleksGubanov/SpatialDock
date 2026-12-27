@@ -459,9 +459,7 @@
   cursor: grabbing;
 }
 .sd-hint[data-closing] {
-  color: var(--sd-invalid-color);
-  font-weight: 650;
-  border-color: currentColor;
+  overflow-wrap: anywhere;
 }
 .sd-flight {
   z-index: 10;

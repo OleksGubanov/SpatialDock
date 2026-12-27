@@ -63,12 +63,29 @@ test('F04 F10 direct proportional squeeze targets the pointed adjacent column bo
     assert.equal(span(area(p.layout, aim).rect, 'x'), 270)
     for (const d of [180, 250, 264, 420, 100]) assert.ok(c.preview({ ...cmd, at: cmd.at + d * sign }).ok)
     assert.deepEqual(c.preview(cmd).layout, before)
-    const after = run(c, { ...cmd, at: cmd.at + 264 * sign })
+    // The same seam has two owners. B.left/C.right contract directly.
+    // A.right/D.left expand into a chain which already contributed 117px.
+    const direct = { ...cmd, id: aim, side: sign > 0 ? 'left' : 'right' }
+    const threshold = cmd.at + 264 * sign
+    const after = run(c, { ...direct, at: threshold })
     assert.deepEqual(
       after.areas.filter((a) => a.collapsed).map((a) => a.id),
       [aim],
     )
     assert.deepEqual(run(c, { type: 'undo' }), before)
+    for (const [travel, width] of [
+      [264, 153],
+      [380, 37],
+      [381, 36],
+    ]) {
+      const next = run(c, { ...cmd, at: cmd.at + travel * sign })
+      assert.equal(span(area(next, aim).rect, 'x'), width)
+      assert.deepEqual(
+        next.areas.filter((a) => a.collapsed).map((a) => a.id),
+        width === 36 ? [aim] : [],
+      )
+      assert.deepEqual(run(c, { type: 'undo' }), before)
+    }
   }
 })
 test('F09 F11 F13 F14 preserve neighbouring edits and nested data across viewport changes', () => {
@@ -186,7 +203,11 @@ test('F05 F08 minimum prevents snapping past legal boundary, content minimum yie
   assert.equal(area(c.layout, 'A').rect.right, 550)
   const d = new DockCore(preset('Chain'))
   configure(d, 'B', { minWidth: 180 })
-  run(d, { type: 'resize', id: 'A', side: 'right', at: 564 })
+  assert.equal(
+    span(area(d.preview({ type: 'resize', id: 'A', side: 'right', at: 564 }).layout, 'B').rect, 'x'),
+    180,
+  )
+  run(d, { type: 'resize', id: 'B', side: 'left', at: 564 })
   assert.equal(widths(d)[1], 36)
   run(d, { type: 'restore', id: 'B' })
   assert.equal(widths(d)[1], 300)
@@ -214,7 +235,20 @@ test('F04 along selects only the compressed branch at a T with two independent c
     for (const a of s.areas) a.control.side = 'left'
     const c = new DockCore(s)
     for (const id of ['B', 'C']) run(c, { type: 'split', id, side: 'right', newId: id + '2' })
-    const layout = run(c, { type: 'resize', id: 'A', side: 'right', at: 864, along })
+    const aim = along < 420 ? 'B' : 'C'
+    const direct = run(c, { type: 'resize', id: aim, side: 'left', at: 864, along })
+    assert.deepEqual(
+      direct.areas.filter((a) => a.collapsed).map((a) => a.id),
+      [aim],
+    )
+    run(c, { type: 'undo' })
+    const cmd = { type: 'resize', id: 'A', side: 'right', along }
+    for (const [at, width] of [
+      [864, 124],
+      [951, 37],
+    ])
+      assert.equal(span(area(c.preview({ ...cmd, at }).layout, aim).rect, 'x'), width)
+    const layout = run(c, { ...cmd, at: 952 })
     assert.deepEqual(
       layout.areas.filter((a) => a.collapsed).map((a) => a.id),
       [along < 420 ? 'B' : 'C'],
@@ -243,7 +277,16 @@ test('F05 two nearby seams do not alternate from small pointer noise', () => {
 test('F04 two docks sharing both edges can reach their only common strip threshold', () => {
   const c = new DockCore(preset('Chain'))
   run(c, { type: 'split', id: 'B', side: 'bottom', newId: 'Q' })
-  const next = run(c, { type: 'resize', id: 'A', side: 'right', at: 564, along: 120 })
+  const direct = run(c, { type: 'resize', id: 'B', side: 'left', at: 564, along: 120 })
+  assert.deepEqual(
+    direct.areas.filter((a) => a.collapsed).map((a) => a.id),
+    ['B', 'Q'],
+  )
+  run(c, { type: 'undo' })
+  const cmd = { type: 'resize', id: 'A', side: 'right', along: 120 }
+  for (const id of ['B', 'Q'])
+    assert.equal(span(area(c.preview({ ...cmd, at: 564 }).layout, id).rect, 'x'), 153)
+  const next = run(c, { ...cmd, at: 681 })
   assert.deepEqual(
     next.areas.filter((a) => a.collapsed).map((a) => a.id),
     ['B', 'Q'],

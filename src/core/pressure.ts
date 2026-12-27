@@ -61,6 +61,10 @@ export function compress(
     sign = value >= origin ? 1 : -1
   const upstream = sign > 0 ? from : to,
     downstream = sign > 0 ? to : from
+  // The grabbed dock owns the edge. On contraction its opposite cut is
+  // a fixed perimeter, including for other branches ending at that cut.
+  const anchor =
+    algorithm === 'proportional' && upstream.get(source) === root ? downstream.get(source) : undefined
   const links = cuts.map(() => [] as { next: number; spare: number; dock: Area }[])
   for (const a of s.areas) {
     const spanNow = span(a.rect, axis)
@@ -69,7 +73,10 @@ export function compress(
       axisOf(sideOf(a)) === axis || (!!m.interactive && !a.collapsed && upstream.get(a) === root)
     const strip = thickness(a, m)
     const min = minimum(a, axis, m)
-    const toStrip = upstream.get(a) === root && Math.abs(value - origin) >= spanNow - strip
+    const toStrip =
+      upstream.get(a) === root &&
+      (algorithm === 'sequential' || a === source) &&
+      Math.abs(value - origin) >= spanNow - strip
     const fold = normal && a.rules?.capabilities?.collapse !== false && (min <= strip + 1 || toStrip)
     // A fixed downstream dock can translate, but never donate pixels.
     const limit = fixed ? spanNow : fold && spanNow >= strip ? strip : min
@@ -88,15 +95,18 @@ export function compress(
   if (sign < 0) order.reverse()
   for (let i = order.length - 1; i >= 0; i--) {
     const k = order[i]
-    if (links[k].length) capacity[k] = Math.min(...links[k].map((e) => e.spare + capacity[e.next]))
+    if (k !== anchor && links[k].length)
+      capacity[k] = Math.min(...links[k].map((e) => e.spare + capacity[e.next]))
   }
   const raw = Math.round(value)
   // Snap must never swallow the one-pixel transition into or out of a strip.
-  const close =
-    Math.abs(raw - origin) <= 1 ||
-    links[root].some((e) => Math.abs(raw - origin - sign * e.spare) <= threshold)
+  const protectedPoint = (at: number) =>
+    Math.abs(at - origin) <= 1 ||
+    links[root].some((e) => Math.abs(at - origin - sign * e.spare) <= threshold)
+  // Snapping into the no-snap band would move backwards upon entering it.
+  const canSnap = (at: number) => algorithm === 'sequential' || !protectedPoint(at)
   let target = raw
-  if (!close && threshold > 0) {
+  if (!protectedPoint(raw) && threshold > 0) {
     const members = [...groups[root].keys()]
     const low = Math.min(...members.map((b) => b.rect[lo]))
     const high = Math.max(...members.map((b) => b.rect[hi]))
@@ -106,6 +116,7 @@ export function compress(
       (n, i) =>
         n !== origin &&
         Math.abs(raw - n) <= threshold &&
+        canSnap(n) &&
         (n - origin) * sign > 0 &&
         Math.abs(n - origin) <= capacity[root] &&
         [...groups[i].keys()].some((b) => b.rect[hi] === low || b.rect[lo] === high),
@@ -122,10 +133,19 @@ export function compress(
     const mid = Math.round(cuts.at(-1)! / 2)
     target =
       seam ??
-      (mid !== origin && Math.abs(mid - raw) <= threshold && (mid - origin) * sign > 0 ? mid : raw)
+      (mid !== origin && Math.abs(mid - raw) <= threshold && (mid - origin) * sign > 0 && canSnap(mid)
+        ? mid
+        : raw)
   }
   const shift = cuts.map(() => 0)
   shift[root] = Math.min(capacity[root], Math.max(0, sign * (target - origin)))
+  // A linked branch may block an explicit fold. Never land in the gap
+  // between the editor minimum and the exact strip thickness.
+  if (anchor !== undefined && !source.collapsed) {
+    const current = span(source.rect, axis)
+    if (current - shift[root] > thickness(source, m))
+      shift[root] = Math.min(shift[root], current - minimum(source, axis, m))
+  }
   if (!shift[root]) return
   // A strip stays closed until the proposed opening fits its editor.
   for (const a of groups[root].keys()) {
@@ -151,12 +171,14 @@ export function compress(
       // Keep fractional displacements until the end. When branches reunite
       // the larger required displacement protects both incoming minima.
       const deficit = Math.max(0, shift[k] - spare)
-      let required = algorithm === 'sequential' ? deficit : (shift[k] * remaining) / (spare + remaining)
-      // Return borrowed space over the last third of a direct squeeze.
-      // Rectangles sharing both cuts must follow the same displacement.
-      if (algorithm === 'proportional' && k === root && pointed?.next === next) {
-        const weight = Math.max(0, Math.min(1, 3 * (1 - shift[k] / pointed.spare)))
-        required = deficit + (required - deficit) * weight
+      let required = deficit
+      if (algorithm === 'proportional' && remaining > 0) {
+        // Once the pointed neighbour starts to fold, stop advancing its
+        // far edge. Giving back its earlier share would reverse that edge.
+        // Resume transmission only when the neighbour is at its minimum.
+        const travel =
+          k === root && pointed?.next === next ? Math.min(shift[k], (2 * pointed.spare) / 3) : shift[k]
+        required = Math.max(deficit, (travel * remaining) / (spare + remaining))
       }
       shift[next] = Math.max(shift[next], required)
     }

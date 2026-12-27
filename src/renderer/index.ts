@@ -265,6 +265,18 @@ export class DockRenderer {
       () => this.options.doubleClickBoundary,
       (name, detail) => this.emit(name, detail),
       (value) => translate(this.c.locale, value),
+      (target) => {
+        if (target.child)
+          return translate(this.c.locale, 'Объединить доки · вложенное пространство закроется')
+        if (!target.content) return translate(this.c.locale, 'Объединить доки')
+        const name = this.c.registry.get(target.content)?.name.trim()
+        return name && name !== target.id
+          ? translate(this.c.locale, 'Объединить доки · закроется «{name}»').replace(
+              '{name}',
+              () => name,
+            )
+          : translate(this.c.locale, 'Объединить доки · соседний док закроется')
+      },
     )
     doc.addEventListener(
       'keydown',
@@ -1327,7 +1339,7 @@ export class DockRenderer {
           e.dataset.areaId = a.id
           e.title = translate(
             this.c.locale,
-            'Внутрь — разделить, наружу — расширить, Shift — объединить',
+            'Внутрь — разделить, в центр соседа с совпадающей стороной — объединить, к краю — расширить. Shift — явное объединение',
           )
           wrapper.append(e)
         }
