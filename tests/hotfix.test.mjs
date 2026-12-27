@@ -67,7 +67,7 @@ function sweep(c, id, side, sign, steps, scope = 'boundary', threshold = 0) {
 test('H1 Chain: each pixel, both axes, opposite edges, reversal and saturation', () => {
   for (const side of sides)
     for (const sign of [-1, 1]) {
-      const c = new DockCore(chain(axisOf(side) === 'y'), metrics)
+      const c = new DockCore(chain(axisOf(side) === 'y'), { ...metrics, collapseSnapThreshold: 0 })
       const id = side === start(axisOf(side)) ? 'C' : 'B'
       const last = sweep(
         c,

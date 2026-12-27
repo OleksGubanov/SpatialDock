@@ -1,10 +1,10 @@
-# Подключение SpatialDock 26.8.3
+# Подключение SpatialDock 26.8.4
 
-## Новое в 26.8.3
+## Геометрия редактора и сворачивание
 
 [Рабочие примеры и React](26.8.3/INTEGRATION.md) · [Все поля ContentGeometry](26.8.3/SPEC.md) · [Проверки](26.8.3/ACCEPTANCE.md)
 
-- `Metrics.collapseSnapThreshold?`, `Options.collapseSnapThreshold?` и `renderer.setCollapseSnapThreshold(value = 0)` задают дополнительный порог сворачивания в целых CSS-пикселях. При 0 сохраняется поведение 26.8.2. Обычный `snapThreshold` остаётся отдельным.
+- `Metrics.collapseSnapThreshold?`, `Options.collapseSnapThreshold?` и `renderer.setCollapseSnapThreshold(value = 16)` задают дополнительный порог сворачивания в целых CSS-пикселях. С 26.8.4 по умолчанию 16 px. Явный 0 отключает раннее сворачивание. Обычный `snapThreshold` остаётся отдельным.
 - `Content.fullArea?: boolean` по умолчанию выключен. Включите его для размещения элементов по сторонам контроллера. Защищённая прямоугольная область передаётся отдельно. У старых редакторов хост уже сдвинут, повторно отнимать глубину контроллера не нужно.
 - `renderer.getContentGeometry(id: string): ContentGeometry | null` и `CustomEvent<ContentGeometry>` с именем `sd:resize` используют один контракт. Тип доступен из `spatialdock/renderer`. Наряду с прежними полями передаются `collapsed`, `safeRect`, `safeInsets`, `controllerRect`, `availableRegions`, `controller`. Прямоугольники локальны относительно хоста. Событие возможно при неизменных width и height. Скрытый хост не предоставляет места для инструментов.
 

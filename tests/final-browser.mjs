@@ -75,7 +75,16 @@ try {
                 'local ' + tag + ' ' + k,
               )
             }
-          const regions = [g.safeRect, ...g.availableRegions]
+          const q = g.safeRect,
+            i = g.safeInsets
+          check(
+            i.left === q.left &&
+              i.top === q.top &&
+              i.bottom === g.height - q.bottom &&
+              i.right === g.width - q.right,
+            'insets',
+          )
+          const regions = [q, ...g.availableRegions]
           for (const [i, q] of regions.entries()) {
             check(
               q.left >= 0 &&
@@ -136,6 +145,27 @@ try {
         }
       }
       window.inspect = inspect
+      use({ layout: 'Grid', options: { contents: [editor] } })
+      const g = renderer.getContentGeometry('A'),
+        h = g.host.getBoundingClientRect()
+      check(
+        g.host.contains(
+          document.elementFromPoint(h.left + g.safeRect.right - 1, h.top + g.safeRect.bottom - 1),
+        ),
+        'corner hit',
+      )
+      use({ width: 150, height: 90, options: { contents: [editor] } })
+      for (const w of [
+        150, 120, 110, 101, 93, 90, 85, 80, 76, 70, 65, 60, 55, 50, 60, 80, 95, 110, 150,
+      ]) {
+        renderer.root.parentElement.style.width = w + 'px'
+        renderer.refresh()
+        inspect()
+        const bar = renderer.root.querySelector('.sd-notch')
+        if (!bar.hasAttribute('data-tile'))
+          check(!bar.querySelector('.sd-path path').getAttribute('d').endsWith('Z'), 'attached contour')
+        if (w === 50 || w === 150) check(bar.dataset.side === (w === 50 ? 'left' : 'top'), 'rotation')
+      }
       for (const side of ['top', 'bottom', 'left', 'right'])
         for (const align of ['start', 'center', 'end'])
           for (const [cornerStyle, iconSize, notchAngle, notchRadius, border] of [

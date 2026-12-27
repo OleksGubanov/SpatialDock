@@ -1,6 +1,6 @@
 {
   "name": "spatialdock",
-  "version": "26.8.3",
+  "version": "26.8.4",
   "private": true,
   "files": ["dist"],
   "type": "module",

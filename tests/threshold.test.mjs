@@ -45,7 +45,7 @@ test('A03 all sides, from either edge, 1px release, no snap hysteresis or wrong-
     for (const flip of [false, true])
       for (const strip of [36, 47, 79]) {
         const initial = single()
-        const c = new DockCore(initial, { strip })
+        const c = new DockCore(initial, { strip, collapseSnapThreshold: 0 })
         commit(c, { type: 'control', id: 'A', patch: { side } })
         commit(c, { type: 'replaceContentReference', id: 'A', content: 'flag' })
         const edge = flip ? side : opposite[side]
@@ -81,7 +81,7 @@ test('A03 all sides, from either edge, 1px release, no snap hysteresis or wrong-
         const expanded = area(commit(c, resize(strip + 1)), 'A')
         assert.equal(expanded.collapsed, undefined)
         assert.equal(span(expanded.rect, axis), strip + 1)
-        const wrong = new DockCore(single())
+        const wrong = new DockCore(single(), { collapseSnapThreshold: 0 })
         commit(wrong, { type: 'control', id: 'A', patch: { side } })
         const cross = axis === 'x' ? 'bottom' : 'right'
         commit(wrong, { type: 'split', id: 'A', side: cross, newId: 'B' })

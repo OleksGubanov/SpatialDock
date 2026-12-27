@@ -103,7 +103,7 @@ export interface Metrics {
   cornerHit?: number
   radius?: number
 }
-export const defaults: Metrics = { along: 37, across: 64, strip: 36, snap: 7 }
+export const defaults: Metrics = { along: 37, across: 64, strip: 36, snap: 7, collapseSnapThreshold: 16 }
 export const defaultControl: Control = {
   side: 'top',
   align: 'start',

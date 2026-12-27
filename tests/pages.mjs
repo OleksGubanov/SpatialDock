@@ -20,7 +20,7 @@ try {
     console.log('Live page matches gh-pages/index.html byte for byte', actual.length)
   }
   const meta = await page.locator('meta[name=spatialdock-version]').getAttribute('content')
-  assert.equal(meta, '26.8.3')
+  assert.equal(meta, '26.8.4')
   const demo = await browser.newPage()
   demo.on('pageerror', (e) => errors.push(e.message))
   await demo.goto(page.url())
@@ -84,7 +84,7 @@ try {
   await page.locator('#redo').click()
   assert.deepEqual(await layoutRects(), preview)
   await page.locator('#undo').click()
-  console.log('Live 26.8.3 H1 Chain anchor + H2 Columns corner merge without Shift, preview, undo, redo')
+  console.log('Live 26.8.4 H1 Chain anchor + H2 Columns corner merge without Shift, preview, undo, redo')
   await page.locator('[data-name=Non-slicing]').click()
   assert.equal(await panels.count(), 5)
   assert.equal(await panels.first().locator('[data-action=collapse]').count(), 0)

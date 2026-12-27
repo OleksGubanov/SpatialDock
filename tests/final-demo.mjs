@@ -33,11 +33,22 @@ export async function checkFinalDemo(page) {
     [110, 110],
     [100, 100],
     [56, 56],
+    [53, 53],
+    [52, 36],
   ])
   await page.keyboard.press('Escape')
   await page.mouse.up()
   await page.locator('#settings').click()
   const snap = page.locator('[name=collapseSnapThreshold]')
+  assert.equal(await snap.inputValue(), '16')
+  await snap.fill('0')
+  assert.ok(await page.locator('aside').isVisible())
+  await page.locator('[data-name=Columns]').click()
+  assert.ok(await page.locator('aside').isHidden())
+  assert.equal(await page.locator('[data-name=Columns]').getAttribute('aria-pressed'), 'true')
+  await page.locator('[data-name=Blocked]').click()
+  await page.reload()
+  await page.locator('#settings').click()
   assert.equal(await snap.inputValue(), '0')
   await snap.fill('20')
   await page.locator('#dismiss').click()
@@ -78,6 +89,6 @@ export async function checkFinalDemo(page) {
     await page.keyboard.press('Escape')
   }
   console.log(
-    '26.8.3 Blocked contour, threshold 0/20, reload, reverse, undo, geometry editor and buttons on both axes',
+    '26.8.4 Blocked contour, threshold 0/20, reload, reverse, undo, geometry editor and buttons on both axes',
   )
 }

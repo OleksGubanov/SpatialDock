@@ -161,6 +161,7 @@ try {
   assert.ok(events.some(([name, , preview]) => name === 'resize' && preview))
   assert.equal(events.filter(([name, id]) => name === 'resize' && id === 'B').at(-1)[2], false)
   await execute({ type: 'undo' })
+  await p.evaluate(() => renderer.setCollapseSnapThreshold(0))
   const growing = await drag(edge(), 234)
   assert.equal(await width(area('B')), 140)
   await p.mouse.move(growing.x + 337, growing.y)

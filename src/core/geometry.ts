@@ -95,7 +95,7 @@ function project(
           ? reopen.depth
           : axisOf(sideOf(a)) === axis
             ? m.across
-            : 0
+            : Math.min(m.across, span(a.rect, axis))
     arcs.push([i, j, Math.max(minimum(a, axis, m), preferred)])
     if (s.areas.length > 1 && a.collapsed && axisOf(a.collapsed.side) === axis)
       arcs.push([j, i, -thickness(a, m)])
@@ -243,7 +243,10 @@ function resizeStrip(s: Layout, a: Area, side: Side, value: number, m: Metrics) 
       ensure(edge !== side, 'Граница связана с другим доком')
       ensure(!protectedSize(b, axis), 'Размер соседнего дока закреплён')
     }
-    const length = minimum(b, axis, m)
+    const length =
+      !a.collapsed && b !== a && !b.collapsed
+        ? Math.max(minimum(b, axis, m), Math.min(m.across, span(b.rect, axis)))
+        : minimum(b, axis, m)
     if (edge === hi) min = Math.max(min, b.rect[lo] + length)
     else max = Math.min(max, b.rect[hi] - length)
   }
@@ -446,28 +449,38 @@ export function restore(s: Layout, a: Area, m: Metrics) {
     }
   }
   const blocked = [...boundary(s, a, edge, false).keys()].some((b) => b !== a && protectedSize(b, axis))
-  const desired = Math.round(ratio * size(s, axis))
+  const saved = Math.round(ratio * size(s, axis))
   const share = Math.max(m.across, Math.floor(size(s, axis) / s.areas.length))
+  // A ratio recorded at strip size has no usable editor extent.
+  const desired = Math.max(minimum(a, axis, m), saved <= thickness(a, m) + 1 ? share : saved)
   try {
-    // A reflowed column may have occupied the entire height before collapse.
-    const depth = reflow ? Math.min(desired, share) : desired
-    resizeStrip(s, a, edge, a.rect[fixed] + (edge === end(axis) ? depth : -depth), m)
+    resizeStrip(s, a, edge, a.rect[fixed] + (edge === end(axis) ? desired : -desired), m)
   } catch {
     // A rigid neighbour can block the local move. Ask the same projection
     // for usable editor space instead of opening a one-pixel content slot.
     const next = reflowStrips(s, m)
-    const trial = structuredClone(next)
     const extent = size(next, axis)
-    try {
-      const depth = Math.min(desired, share)
-      if (project(trial, axis, extent, m, { id: a.id, depth }) === extent) {
-        validate(trial, m)
-        Object.assign(s, trial)
-        return
+    // A rigid strip or a new split may leave less space than the saved
+    // extent. Find the closest feasible target before accepting the minimum.
+    let low = minimum(a, axis, m),
+      high = Math.min(desired, extent)
+    let best: Layout | undefined
+    while (low <= high) {
+      const depth = high === Math.min(desired, extent) ? high : Math.ceil((low + high) / 2)
+      const trial = structuredClone(next)
+      try {
+        if (project(trial, axis, extent, m, { id: a.id, depth }) === extent) {
+          validate(trial, m)
+          best = trial
+          low = depth + 1
+          continue
+        }
+      } catch {
+        // Incompatible fixed cuts. Retry with a smaller target.
       }
-    } catch {
-      // Keep the validated minimum when there is no room for the preference.
+      high = depth - 1
     }
+    if (best) Object.assign(next, best)
     // Removing the flag alone would leave a locked neighbour blocking Restore.
     if (blocked && desired > thickness(a, m)) {
       const restored = next.areas.find((b) => b.id === a.id)!

@@ -260,7 +260,7 @@ export function preferences(node, state, theme, apply, setTheme, changeLanguage)
     'Порог сворачивания, px',
     'collapseSnapThreshold',
     () => state,
-    () => 0,
+    () => 16,
     0,
     512,
     120,

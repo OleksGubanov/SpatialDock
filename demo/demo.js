@@ -59,7 +59,7 @@ const prefs = {
   collapseSnapThreshold:
     Number.isSafeInteger(saved?.collapseSnapThreshold) && saved.collapseSnapThreshold >= 0
       ? saved.collapseSnapThreshold
-      : 0,
+      : 16,
   snapThreshold:
     Number.isInteger(saved?.snapThreshold) && saved.snapThreshold >= 0 ? saved.snapThreshold : 7,
   showResizeHint: saved?.showResizeHint !== false,
@@ -206,6 +206,11 @@ function toggle(open) {
 $('#theme').onclick = () => setTheme(theme === 'light' ? 'dark' : 'light')
 $('#settings').onclick = () => toggle($('aside').hidden)
 $('#dismiss').onclick = () => toggle(false)
+document.addEventListener('pointerdown', (event) => {
+  const panel = $('aside')
+  if (!panel.hidden && !panel.contains(event.target) && !$('#settings').contains(event.target))
+    toggle(false)
+}, true)
 $('#return').onclick = () => current().renderer.run({ type: 'exit' })
 $('#undo').onclick = () => current().renderer.run({ type: 'undo' })
 $('#redo').onclick = () => current().renderer.run({ type: 'redo' })

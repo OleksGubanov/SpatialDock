@@ -50,7 +50,7 @@ test('F02 F09 F14 pinwheel E then D remains local and restores in reverse', () =
 })
 test('F04 F10 direct proportional squeeze targets the pointed adjacent column both ways', () => {
   for (const sign of [1, -1]) {
-    const c = new DockCore(preset('Chain')),
+    const c = new DockCore(preset('Chain'), { collapseSnapThreshold: 0 }),
       before = c.layout
     const cmd = {
       type: 'resize',
@@ -233,7 +233,7 @@ test('F04 along selects only the compressed branch at a T with two independent c
   for (const along of [120, 650]) {
     const s = preset('T-junction')
     for (const a of s.areas) a.control.side = 'left'
-    const c = new DockCore(s)
+    const c = new DockCore(s, { collapseSnapThreshold: 0 })
     for (const id of ['B', 'C']) run(c, { type: 'split', id, side: 'right', newId: id + '2' })
     const aim = along < 420 ? 'B' : 'C'
     const direct = run(c, { type: 'resize', id: aim, side: 'left', at: 864, along })

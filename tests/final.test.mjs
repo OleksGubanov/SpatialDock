@@ -100,3 +100,22 @@ test('F41 pressure uses the resulting width of the pointed neighbour', () => {
   for (const threshold of [-1, Infinity, NaN])
     assert.throws(() => new DockCore(preset('Chain'), { collapseSnapThreshold: threshold }))
 })
+test('26.8.4 default snap, usable Restore and closest legal size past a locked neighbour', () => {
+  for (const algorithm of ['proportional', 'sequential']) {
+    const c = new DockCore(preset('Chain'), { interactive: 36, algorithm })
+    assert.equal(c.limits.collapseSnapThreshold, 16)
+    const cmd = { type: 'resize', id: 'A', side: 'right', at: 52 }
+    assert.equal(area(check(c, { ...cmd, at: 53 }), 'A').rect.right, 53)
+    assert.ok(area(c.execute(cmd).layout, 'A').collapsed)
+    assert.equal(area(c.execute({ type: 'restore', id: 'A' }).layout, 'A').rect.right, 300)
+    c.execute(cmd)
+    for (const id of ['B', 'C', 'D'])
+      assert.ok(
+        c.execute({ type: 'configure', id, rules: id === 'B' ? { lock: 'width' } : { minWidth: 255 } })
+          .ok,
+      )
+    const after = check(c, { type: 'restore', id: 'A' })
+    assert.equal(area(after, 'A').rect.right, 126)
+    assert.equal(span(area(after, 'B').rect, 'x'), 564)
+  }
+})

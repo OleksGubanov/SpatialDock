@@ -74,6 +74,7 @@ export function compress(
             a.rect[lo] <= grab &&
             grab < a.rect[hi] &&
             !a.collapsed &&
+            (!!m.interactive || axisOf(sideOf(a)) === axis) &&
             !sizeLocked(a, axis) &&
             a.rules?.capabilities?.collapse !== false &&
             span(a.rect, axis) > thickness(a, m),
@@ -219,7 +220,13 @@ export function compress(
         if (sizeLocked(dock, axis) || dock.rules?.capabilities?.resize === false)
           return width === span(dock.rect, axis)
         if (dock.collapsed && axisOf(dock.collapsed.side) === axis) return width === thickness(dock, m)
-        return width >= minimum(dock, axis, m) || (dock === pointedDock && width === strip)
+        return (
+          width >= minimum(dock, axis, m) ||
+          (width === strip &&
+            !dock.collapsed &&
+            dock.rules?.capabilities?.collapse !== false &&
+            (!!m.interactive || axisOf(sideOf(dock)) === axis))
+        )
       })
     )
       shift[root] = exact

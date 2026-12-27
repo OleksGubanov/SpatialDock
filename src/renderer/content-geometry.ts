@@ -78,6 +78,15 @@ export function contentGeometry(
           safeRect.right = strip.left = r.left
           break
       }
+      // The opposite corners and boundary handles also intercept clicks
+      // inside the host. Reserve them on the exposed sides of the safe box.
+      const margin = Math.min(p.corner, Math.floor((bounds[end] - bounds[start]) / 2))
+      safeRect[start] += margin
+      safeRect[end] -= margin
+      const near = wide ? 'top' : 'left',
+        far = wide ? 'bottom' : 'right'
+      safeRect[near] = Math.min(safeRect[far], Math.max(safeRect[near], p.edge))
+      safeRect[far] = Math.max(safeRect[near], Math.min(safeRect[far], bounds[far] - p.edge))
       // Keep widgets clear of the permanent corner and resize targets.
       strip[start] += p.corner
       strip[end] -= p.corner

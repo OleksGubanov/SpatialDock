@@ -398,7 +398,7 @@ export class DockRenderer {
     ensure(['Alt', 'Shift', 'Control', 'Meta'].includes(key), 'Неизвестный модификатор сегмента')
     for (const r of this.family) r.options.segmentModifier = key
   }
-  setCollapseSnapThreshold(value = 0) {
+  setCollapseSnapThreshold(value = 16) {
     ensure(Number.isSafeInteger(value) && value >= 0, 'Недопустимый порог')
     for (const r of this.family) {
       r.options.collapseSnapThreshold = value
