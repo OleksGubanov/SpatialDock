@@ -11,6 +11,7 @@ import {
   overlap,
   size,
   sideOf,
+  sizeLocked,
   sides,
   span,
   start,
@@ -26,7 +27,7 @@ import {
 // An equal coordinate is not an identity. Sweep each line along its length
 // and group only overlapping segments. During edge drags endpoints also join.
 // Outer bounds stay single fixed cuts even when a row has many neighbours.
-export function tracks(s: Layout, axis: Axis, continuous: boolean) {
+export function tracks(s: Layout, axis: Axis, continuous: boolean, continuousAt?: number) {
   const along = cross(axis),
     lo = start(axis),
     hi = end(axis)
@@ -48,7 +49,8 @@ export function tracks(s: Layout, axis: Axis, continuous: boolean) {
   let last = -1
   for (const e of edges) {
     const outer = e.pos === 0 || e.pos === size(s, axis)
-    if (cuts.at(-1) !== e.pos || (!outer && (continuous ? e.first > last : e.first >= last))) {
+    const connect = continuous && (continuousAt === undefined || e.pos === continuousAt)
+    if (cuts.at(-1) !== e.pos || (!outer && (connect ? e.first > last : e.first >= last))) {
       cuts.push(e.pos)
       groups.push(new Map())
       last = -1
@@ -68,6 +70,7 @@ function project(
   requested: number,
   m: Metrics,
   reopen?: { id: string; depth: number },
+  preserveLocks = true,
 ) {
   const lo = start(axis),
     hi = end(axis)
@@ -77,12 +80,18 @@ function project(
   for (const a of s.areas) {
     const i = from.get(a)!,
       j = to.get(a)!
+    if (preserveLocks && sizeLocked(a, axis)) {
+      const width = span(a.rect, axis)
+      arcs.push([i, j, width], [j, i, -width])
+    }
     const preferred =
       !reopen || a.collapsed
         ? 0
         : reopen.id === a.id
           ? reopen.depth
-          : Math.min(m.across, span(a.rect, axis))
+          : axisOf(sideOf(a)) === axis
+            ? m.across
+            : 0
     arcs.push([i, j, Math.max(minimum(a, axis, m), preferred)])
     if (s.areas.length > 1 && a.collapsed && axisOf(a.collapsed.side) === axis)
       arcs.push([j, i, -thickness(a, m)])
@@ -127,8 +136,26 @@ function project(
 }
 export function fit(source: Layout, width: number, height: number, m: Metrics) {
   const s = structuredClone(source)
-  s.width = project(s, 'x', width, m)
-  s.height = project(s, 'y', height, m)
+  function adapt(axis: Axis, extent: number) {
+    if (!s.areas.some((a) => sizeLocked(a, axis))) return project(s, axis, extent, m)
+    try {
+      const clone = structuredClone(s)
+      const n = project(clone, axis, extent, m)
+      for (const [i, b] of clone.areas.entries()) {
+        ensure(
+          span(b.rect, axis) === span(s.areas[i].rect, axis) || !sizeLocked(b, axis),
+          'Нельзя сохранить фиксацию',
+        )
+      }
+      s.areas = clone.areas
+      return n
+    } catch {
+      // A fully locked row may have no flexible recipient on viewport growth.
+      return project(s, axis, extent, m, undefined, false)
+    }
+  }
+  s.width = adapt('x', width)
+  s.height = adapt('y', height)
   validate(s, m)
   return s
 }
@@ -165,6 +192,7 @@ export function resized(s: Layout, a: Area, axis: Axis, original: Area['rect'], 
   const strip = thickness(a, m)
   ensure(n >= strip, 'Недостаточно места для полосы')
   if (n > strip) {
+    if (a.collapsed) ensure(a.rules?.capabilities?.resize !== false, 'Изменение размера запрещено')
     delete a.collapsed
   } else if (!a.collapsed) {
     const edge = original[start(axis)] !== a.rect[start(axis)] ? start(axis) : end(axis)
@@ -262,12 +290,45 @@ export function collapse(s: Layout, a: Area, m: Metrics) {
     width = thickness(a, m)
   const ratio = span(a.rect, axis) / size(s, axis)
   if (s.areas.some((b) => b !== a && !b.collapsed)) {
-    for (const moving of [edge, side]) {
-      const members = boundary(s, a, moving, false)
-      if (members.size < 2 || [...members].some(([b, k]) => b !== a && (k === moving || b.collapsed)))
-        continue
-      a.collapsed = moving === edge ? { side, ratio } : { side, ratio, edge: moving }
-      resizeStrip(s, a, moving, a.rect[opposite[moving]] + (moving === end(axis) ? width : -width), m)
+    // An exact cover can absorb the released rectangle locally. Prefer
+    // the controller axis on ties. Avoid relocating a previous strip.
+    const candidates = [edge, side, ...sides.filter((k) => axisOf(k) !== axis)]
+    const local = candidates
+      .flatMap((moving, priority) => {
+        const normal = axisOf(moving)
+        if (span(a.rect, cross(normal)) < m.along || span(a.rect, normal) <= width) return []
+        // Two expanded panes already have a lossless, reversible layout.
+        if (normal !== axis && s.areas.length === 2) return []
+        const members = [...boundary(s, a, moving, false)].filter(([b]) => b !== a)
+        if (
+          !members.length ||
+          members.some(
+            ([b, k]) =>
+              sizeLocked(b, normal) ||
+              b.rules?.capabilities?.resize === false ||
+              k === moving ||
+              (b.collapsed && axisOf(b.collapsed.side) === normal),
+          )
+        )
+          return []
+        return [
+          {
+            moving,
+            normal,
+            cost: members.filter(([b]) => b.collapsed).length * 100 + members.length * 4 + priority,
+          },
+        ]
+      })
+      .sort((a, b) => a.cost - b.cost)[0]
+    if (local) {
+      const { moving, normal } = local
+      const orientation = normal === axis ? side : opposite[moving]
+      a.collapsed = {
+        side: orientation,
+        ratio: span(a.rect, normal) / size(s, normal),
+        ...(opposite[orientation] === moving ? {} : { edge: moving }),
+      }
+      resizeStrip(s, a, moving, a.rect[opposite[moving]] + (moving === end(normal) ? width : -width), m)
       return
     }
     a.collapsed = { side, ratio }

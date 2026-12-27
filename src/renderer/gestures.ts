@@ -24,6 +24,7 @@ import type { Operation } from '../themes/index.js'
 
 export type ResizeModifier = 'Shift' | 'Alt' | 'Control' | 'Meta'
 interface Drag {
+  resizing?: boolean
   lastPoint?: PointerEvent
   frame?: number
   queued?: PointerEvent
@@ -121,6 +122,7 @@ function choose(d: Drag, x: number, y: number, shift: boolean): { cmd: Command; 
     label: 'Пристыковать',
   }
 }
+export type BoundaryAction = false | ((edge: { id: string; side: Side; along: number }) => void)
 export class Gestures {
   private drag?: Drag
   get busy() {
@@ -135,6 +137,10 @@ export class Gestures {
     private cancelKey: () => string,
     private modifier: () => ResizeModifier,
     private showHint: () => boolean,
+    private segmentKey: () => ResizeModifier,
+    private threshold: () => number | undefined,
+    private doubleClick: () => BoundaryAction | undefined,
+    private notify: (event: string, detail: object) => void,
   ) {
     plane.ownerDocument.addEventListener(
       'keydown',
@@ -158,10 +164,16 @@ export class Gestures {
         (e) => {
           const d = this.drag
           if (e.isComposing || e.keyCode === 229 || e.repeat || !d) return
-          if (d.handle.dataset.edge && e.key === this.modifier()) {
+          if (d.handle.dataset.edge && (e.key === this.modifier() || e.key === this.segmentKey())) {
             const point = d.queued ?? d.lastPoint
             d.queued = undefined
-            if (point) this.move(point, e.shiftKey, e.getModifierState(this.modifier()))
+            if (point)
+              this.move(
+                point,
+                e.shiftKey,
+                e.getModifierState(this.modifier()),
+                e.getModifierState(this.segmentKey()),
+              )
           }
           if (e.key === 'Shift' && !e.repeat && d?.lastPoint && d.handle.dataset.corner)
             this.move(d.lastPoint, e.shiftKey)
@@ -188,6 +200,7 @@ export class Gestures {
           area(layout, edge.closest<HTMLElement>('.sd-area')!.dataset.id!),
           edge.dataset.edge as Side,
           true,
+          e.getModifierState(this.segmentKey()),
         )
       },
       { signal },
@@ -196,6 +209,30 @@ export class Gestures {
       'pointerout',
       (e) => {
         if (!this.drag && (e.target as Element).closest('.sd-plane') === plane) this.clear()
+      },
+      { signal },
+    )
+    plane.addEventListener(
+      'dblclick',
+      (e) => {
+        if (e.button !== 0 || this.drag || this.core.mode || this.doubleClick() === false) return
+        // Pointer capture can retarget click events to the plane.
+        const handle = plane.ownerDocument
+          .elementFromPoint(e.clientX, e.clientY)
+          ?.closest<HTMLElement>('.sd-edge')
+        if (!handle || handle.closest('.sd-plane') !== plane) return
+        const side = handle.dataset.edge as Side
+        const { x, y } = this.point(e)
+        const edge = {
+          id: handle.closest<HTMLElement>('.sd-area')!.dataset.id!,
+          side,
+          along: axisOf(side) === 'x' ? y : x,
+        }
+        const action = this.doubleClick()
+        if (!this.core.preview({ type: 'equalize', ...edge }).ok) return
+        e.preventDefault()
+        if (typeof action === 'function') action(edge)
+        else this.commit({ type: 'equalize', ...edge })
       },
       { signal },
     )
@@ -235,8 +272,13 @@ export class Gestures {
           this.cancel()
           return
         }
-        this.cancel(!command)
-        if (command && !this.commit(command)) this.reflow(layout)
+        const d = this.drag
+        this.cancel(!command, !!command)
+        if (command) {
+          const ok = this.commit(command)
+          if (!ok) this.reflow(layout)
+          if (d.resizing) this.lifecycle(d, ok ? 'end' : 'cancel')
+        }
       },
       { signal },
     )
@@ -248,9 +290,10 @@ export class Gestures {
         },
         { signal },
       )
-    plane.ownerDocument.defaultView!.addEventListener('blur', () => this.cancel(), { signal })
+    for (const event of ['blur', 'pagehide'])
+      plane.ownerDocument.defaultView!.addEventListener(event, () => this.cancel(), { signal })
   }
-  private point(e: PointerEvent) {
+  private point(e: MouseEvent) {
     const r = this.plane.getBoundingClientRect()
     return {
       x: Math.round(((e.clientX - r.left) * this.plane.offsetWidth) / r.width),
@@ -269,7 +312,8 @@ export class Gestures {
     this.plane.setPointerCapture(e.pointerId)
     handle.dataset.drag = ''
     this.clear()
-    if (handle.dataset.edge) this.line(layout, source, handle.dataset.edge as Side, true)
+    if (handle.dataset.edge)
+      this.line(layout, source, handle.dataset.edge as Side, true, e.getModifierState(this.segmentKey()))
     this.drag = {
       source,
       layout,
@@ -286,10 +330,10 @@ export class Gestures {
     ))
       node.remove()
   }
-  private line(layout: Layout, a: Area, side: Side, hover = false) {
+  private line(layout: Layout, a: Area, side: Side, hover = false, local = false) {
     const axis = axisOf(side),
       along = cross(axis)
-    const members = [...boundary(layout, a, side).keys()]
+    const members = [...boundary(layout, a, side, !local).keys()]
     const from = Math.min(...members.map((b) => b.rect[start(along)]))
     const to = Math.max(...members.map((b) => b.rect[end(along)]))
     const line = el(this.plane.ownerDocument, 'div', hover ? 'sd-line' : 'sd-line sd-preview')
@@ -317,7 +361,12 @@ export class Gestures {
     } else box(overlay, r.left, r.top, span(r, 'x'), span(r, 'y'))
     this.plane.append(overlay)
   }
-  private move(e: PointerEvent, shift = e.shiftKey, invert = e.getModifierState(this.modifier())) {
+  private move(
+    e: PointerEvent,
+    shift = e.shiftKey,
+    invert = e.getModifierState(this.modifier()),
+    local = e.getModifierState(this.segmentKey()),
+  ) {
     const d = this.drag
     if (!d || e.pointerId !== d.pointer) return
     d.lastPoint = e
@@ -331,6 +380,7 @@ export class Gestures {
     d.command = undefined
     d.closing = undefined
     const { x, y } = this.point(e)
+    if (!d.moved && d.handle.dataset.edge && x === d.x && y === d.y) return
     if (!d.moved && Math.hypot(x - d.x, y - d.y) < 5 && !d.handle.dataset.edge) return
     d.moved = true
     const grip = d.handle.dataset.action === 'grip'
@@ -348,9 +398,18 @@ export class Gestures {
       }
       const { cmd, label } = choose(d, x, y, shift)
       if (cmd.type === 'resize') {
+        cmd.scope = local ? 'segment' : 'boundary'
+        const along = cross(axisOf(cmd.side))
+        cmd.along = clamp(
+          along === 'y' ? d.y : d.x,
+          d.source.rect[start(along)],
+          d.source.rect[end(along)] - 1,
+        )
+        cmd.threshold = this.threshold()
         const base = this.core.algorithm
         cmd.algorithm = invert ? (base === 'sequential' ? 'proportional' : 'sequential') : base
         hint.dataset.algorithm = cmd.algorithm
+        hint.dataset.scope = cmd.scope
       }
       const key = JSON.stringify(cmd)
       const reuse = d.candidate?.key === key && (wasValid || !d.candidate.result.ok)
@@ -372,9 +431,14 @@ export class Gestures {
       }
       const primary = area(r.layout, cmd.type === 'split' ? cmd.newId : d.source.id)
       if (cmd.type === 'resize') {
+        if (!d.resizing) {
+          d.resizing = true
+          this.lifecycle(d, 'start')
+          if (this.drag !== d) return
+        }
         if (!reuse) this.reflow(r.layout)
         this.mark(primary.rect, 'resize')
-        this.line(r.layout, primary, cmd.side)
+        this.line(r.layout, primary, cmd.side, false, local)
       } else if (cmd.type === 'swap') {
         for (const b of r.layout.areas)
           if (JSON.stringify(b.rect) !== JSON.stringify(area(d.layout, b.id).rect))
@@ -383,7 +447,8 @@ export class Gestures {
         this.mark(primary.rect, cmd.type === 'split' ? 'split' : cmd.type === 'expand' ? 'join' : 'move')
       hint.textContent =
         (cmd.type === 'resize'
-          ? (cmd.algorithm === 'sequential' ? 'Sequential' : 'Proportional') +
+          ? (local ? 'Сегмент · ' : '') +
+            (cmd.algorithm === 'sequential' ? 'Sequential' : 'Proportional') +
             ' · ' +
             this.modifier() +
             ' ⇄'
@@ -408,7 +473,10 @@ export class Gestures {
     hint.style.left = clamp(x + 16, r.scrollLeft, r.scrollLeft + r.clientWidth - hint.offsetWidth) + 'px'
     hint.style.top = clamp(y + 18, r.scrollTop, r.scrollTop + r.clientHeight - hint.offsetHeight) + 'px'
   }
-  cancel(rollback = true) {
+  private lifecycle(d: Drag, phase: 'start' | 'end' | 'cancel') {
+    this.notify('resize' + phase, { id: d.source.id, side: d.handle.dataset.edge })
+  }
+  cancel(rollback = true, committing = false) {
     const d = this.drag
     if (!d) {
       this.clear()
@@ -421,6 +489,7 @@ export class Gestures {
     if (this.plane.hasPointerCapture(d.pointer)) this.plane.releasePointerCapture(d.pointer)
     this.clear()
     if (rollback && d.moved) this.reflow(d.layout)
+    if (d.resizing && !committing) this.lifecycle(d, 'cancel')
     return true
   }
 }

@@ -5,6 +5,9 @@ import {
   type Side,
   type Metrics,
   axisOf,
+  cross,
+  end,
+  sizeLocked,
   sideOf,
   minimum,
   thickness,
@@ -12,7 +15,7 @@ import {
   start,
   ensure,
 } from './model.js'
-import { tracks, resized, snap } from './geometry.js'
+import { tracks, resized } from './geometry.js'
 
 // Each rectangle links a pair of parallel cuts. The directed graph is acyclic:
 // every link strictly increases its position in the direction of compression.
@@ -24,20 +27,58 @@ export function compress(
   m: Metrics,
   algorithm: Algorithm,
   threshold = m.snap,
+  scope: 'boundary' | 'segment' = 'boundary',
+  along?: number,
 ) {
   const axis = axisOf(side)
-  const { cuts, from, to, groups } = tracks(s, axis, true)
+  ensure(scope === 'boundary' || scope === 'segment', 'Неизвестная область воздействия')
+  ensure(Number.isFinite(threshold) && threshold >= 0, 'Недопустимый порог')
+  const transverse = cross(axis)
+  const lo = start(transverse),
+    hi = end(transverse)
+  const grab = along ?? (source.rect[lo] + source.rect[hi]) / 2
+  ensure(
+    Number.isFinite(grab) && grab >= source.rect[lo] && grab < source.rect[hi],
+    'Захват вне границы',
+  )
+  // Endpoint-only contacts separate at a cross. Overlaps at a T stay coupled.
+  // Only the grabbed line must stay whole. An independent continuation
+  // must not push the far edge of the pointed dock away from the cursor.
+  const { cuts, from, to, groups } = tracks(
+    s,
+    axis,
+    scope === 'boundary',
+    algorithm === 'proportional' ? source.rect[side] : undefined,
+  )
   const root = (side === start(axis) ? from : to).get(source)!
   ensure(root > 0 && root < cuts.length - 1, 'Внешняя граница неподвижна')
   ensure(Number.isFinite(value), 'Недопустимая координата')
+  ensure(
+    [...groups[root].keys()].every((a) => a.rules?.capabilities?.resize !== false),
+    'Изменение границы запрещено',
+  )
   const origin = cuts[root],
     sign = value >= origin ? 1 : -1
   const upstream = sign > 0 ? from : to,
     downstream = sign > 0 ? to : from
-  const links = cuts.map(() => [] as { next: number; spare: number }[])
+  const links = cuts.map(() => [] as { next: number; spare: number; dock: Area }[])
   for (const a of s.areas) {
-    const limit = axisOf(sideOf(a)) === axis ? thickness(a, m) : minimum(a, axis, m)
-    links[upstream.get(a)!].push({ next: downstream.get(a)!, spare: span(a.rect, axis) - limit })
+    const spanNow = span(a.rect, axis)
+    const fixed = sizeLocked(a, axis) || a.rules?.capabilities?.resize === false
+    const normal = axisOf(sideOf(a)) === axis
+    const strip = thickness(a, m)
+    const min = minimum(a, axis, m)
+    const toStrip = upstream.get(a) === root && Math.abs(value - origin) >= spanNow - strip
+    const fold = normal && a.rules?.capabilities?.collapse !== false && (min <= strip + 1 || toStrip)
+    // A fixed downstream dock can translate, but never donate pixels.
+    const limit = fixed ? spanNow : fold ? strip : min
+    if (downstream.get(a) === root && fixed && Math.round(value) !== origin)
+      throw Error('Размер соседнего дока закреплён')
+    links[upstream.get(a)!].push({
+      dock: a,
+      next: downstream.get(a)!,
+      spare: span(a.rect, axis) - limit,
+    })
   }
   // Work back from the fixed perimeter. A shared cut can only advance as
   // far as its tightest outgoing branch permits, including all later cuts.
@@ -53,20 +94,56 @@ export function compress(
   const close =
     Math.abs(raw - origin) <= 1 ||
     links[root].some((e) => Math.abs(raw - origin - sign * e.spare) <= threshold)
-  const target = close || threshold <= 0 ? raw : snap(s, axis, value, threshold, origin)
+  let target = raw
+  if (!close && threshold > 0) {
+    const members = [...groups[root].keys()]
+    const low = Math.min(...members.map((b) => b.rect[lo]))
+    const high = Math.max(...members.map((b) => b.rect[hi]))
+    // Only adjacent tracks can actually form a junction. Prefer a real
+    // seam over the virtual centre. Stable ties do not depend on area order.
+    const seams = cuts.filter(
+      (n, i) =>
+        n !== origin &&
+        Math.abs(raw - n) <= threshold &&
+        (n - origin) * sign > 0 &&
+        Math.abs(n - origin) <= capacity[root] &&
+        [...groups[i].keys()].some((b) => b.rect[hi] === low || b.rect[lo] === high),
+    )
+    seams.sort((a, b) => Math.abs(a - raw) - Math.abs(b - raw) || a - b)
+    // Resolve nearby competing targets in a stable one-pixel band.
+    // No previous pointer sample is needed, even on the return path.
+    const seam =
+      seams.length > 1 &&
+      Math.abs(seams[1] - raw) - Math.abs(seams[0] - raw) <= 2 &&
+      Math.abs(seams[1] - seams[0]) > 2
+        ? Math.min(seams[0], seams[1])
+        : seams[0]
+    const mid = Math.round(cuts.at(-1)! / 2)
+    target =
+      seam ??
+      (mid !== origin && Math.abs(mid - raw) <= threshold && (mid - origin) * sign > 0 ? mid : raw)
+  }
   const shift = cuts.map(() => 0)
   shift[root] = Math.min(capacity[root], Math.max(0, sign * (target - origin)))
   if (!shift[root]) return
+  const pointed = links[root].find(
+    ({ dock, spare }) =>
+      spare > 0 && dock.rect[lo] <= grab && grab < dock.rect[hi] && axisOf(sideOf(dock)) === axis,
+  )
   for (const k of order) {
     if (!shift[k]) continue
     for (const { next, spare } of links[k]) {
       const remaining = capacity[next]
       // Keep fractional displacements until the end. When branches reunite
       // the larger required displacement protects both incoming minima.
-      const required =
-        algorithm === 'sequential'
-          ? Math.max(0, shift[k] - spare)
-          : (shift[k] * remaining) / (spare + remaining)
+      const deficit = Math.max(0, shift[k] - spare)
+      let required = algorithm === 'sequential' ? deficit : (shift[k] * remaining) / (spare + remaining)
+      // Return borrowed space over the last third of a direct squeeze.
+      // Rectangles sharing both cuts must follow the same displacement.
+      if (algorithm === 'proportional' && k === root && pointed?.next === next) {
+        const weight = Math.max(0, Math.min(1, 3 * (1 - shift[k] / pointed.spare)))
+        required = deficit + (required - deficit) * weight
+      }
       shift[next] = Math.max(shift[next], required)
     }
   }

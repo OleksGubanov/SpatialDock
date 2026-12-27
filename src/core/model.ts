@@ -9,7 +9,14 @@ export interface Control {
   order: 'forward' | 'reverse'
   display: 'icon' | 'text' | 'both'
 }
+export interface DockRules {
+  lock?: 'none' | 'width' | 'height' | 'both'
+  minWidth?: number
+  minHeight?: number
+  capabilities?: Partial<Record<'close' | 'move' | 'split' | 'collapse' | 'resize', boolean>>
+}
 export interface Area {
+  rules?: DockRules
   id: string
   rect: Rect
   control: Control
@@ -65,9 +72,14 @@ export const sideOf = (a: Area) => a.collapsed?.side ?? a.control.side
 export function thickness(_a: Area, m: Metrics) {
   return Math.max(m.strip, (m.depth ?? 0) + (m.gap ?? 0))
 }
+export function sizeLocked(a: Area, axis: Axis) {
+  const lock = a.rules?.lock
+  return !a.collapsed && (lock === 'both' || lock === (axis === 'x' ? 'width' : 'height'))
+}
 export const minimum = (a: Area, axis: Axis, m: Metrics) => {
-  if (axisOf(sideOf(a)) !== axis) return m.along
-  return thickness(a, m) + (a.collapsed ? 0 : 1)
+  const base = axisOf(sideOf(a)) !== axis ? m.along : thickness(a, m) + (a.collapsed ? 0 : 1)
+  const requested = axis === 'x' ? a.rules?.minWidth : a.rules?.minHeight
+  return a.collapsed ? base : Math.max(base, requested ?? 0)
 }
 export function ensure(test: unknown, message: string): asserts test {
   if (!test) throw new Error(message)
@@ -138,6 +150,34 @@ export function validate(s: Layout, m?: Metrics, seen = new Set<Layout>(), depth
         new Set(a.pins).size === a.pins.length,
       'Некорректная ссылка содержимого',
     )
+    if (a.rules !== undefined) {
+      const r = a.rules
+      ensure(
+        r &&
+          typeof r === 'object' &&
+          !Array.isArray(r) &&
+          Object.keys(r).every((k) => ['lock', 'minWidth', 'minHeight', 'capabilities'].includes(k)),
+        'Некорректные ограничения',
+      )
+      for (const n of [r.minWidth, r.minHeight])
+        ensure(n === undefined || n === 0 || positive(n), 'Некорректный минимум')
+      ensure(
+        r.lock === undefined || ['none', 'width', 'height', 'both'].includes(r.lock),
+        'Некорректная фиксация',
+      )
+      const c = r.capabilities
+      ensure(
+        c === undefined ||
+          (c &&
+            typeof c === 'object' &&
+            !Array.isArray(c) &&
+            Object.entries(c).every(
+              ([k, v]) =>
+                ['close', 'move', 'split', 'collapse', 'resize'].includes(k) && typeof v === 'boolean',
+            )),
+        'Некорректные разрешения',
+      )
+    }
     if (a.collapsed !== undefined)
       ensure(
         a.collapsed &&

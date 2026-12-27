@@ -43,6 +43,7 @@ import {
   DockCore,
   empty,
   horizontal,
+  sideOf,
   single,
   sides,
   span,
@@ -66,8 +67,8 @@ import {
   type Palette,
   type Sizing,
 } from './controls.js'
-export type { ResizeModifier } from './gestures.js'
-import { Gestures, makeId, type ResizeModifier } from './gestures.js'
+export type { ResizeModifier, BoundaryAction } from './gestures.js'
+import { Gestures, makeId, type ResizeModifier, type BoundaryAction } from './gestures.js'
 import { Popup } from './popup.js'
 import { appearanceRules, type Appearance, type IconFactory, type IconName } from '../themes/index.js'
 export type { PaletteSection } from './controls.js'
@@ -77,6 +78,9 @@ export interface Options {
   showCollapse?: boolean
   appearance?: Appearance
   resizeModifier?: ResizeModifier
+  segmentModifier?: ResizeModifier
+  snapThreshold?: number
+  doubleClickBoundary?: BoundaryAction
   showResizeHint?: boolean
   cancelKey?: string
   pointerAdapter?: PointerAdapter
@@ -202,6 +206,13 @@ export class DockRenderer {
         ['Shift', 'Control', 'Alt', 'Meta'].includes(options.resizeModifier),
         'Неизвестный модификатор',
       )
+    if (options.segmentModifier !== undefined)
+      ensure(
+        ['Alt', 'Shift', 'Control', 'Meta'].includes(options.segmentModifier),
+        'Неизвестный модификатор сегмента',
+      )
+    if (options.snapThreshold !== undefined)
+      ensure(Number.isFinite(options.snapThreshold) && options.snapThreshold >= 0, 'Недопустимый порог')
     if (options.algorithm) core.setAlgorithm(options.algorithm)
     this.activity = activityFor(doc)
     this.events = new win.AbortController()
@@ -227,6 +238,14 @@ export class DockRenderer {
       () => this.options.cancelKey ?? 'Escape',
       () => this.options.resizeModifier ?? 'Shift',
       () => this.options.showResizeHint !== false,
+      () => {
+        const algorithm = this.options.resizeModifier ?? 'Shift'
+        const segment = this.options.segmentModifier ?? 'Alt'
+        return segment !== algorithm ? segment : algorithm === 'Alt' ? 'Control' : 'Alt'
+      },
+      () => this.options.snapThreshold,
+      () => this.options.doubleClickBoundary,
+      (name, detail) => this.emit(name, detail),
     )
     doc.addEventListener(
       'keydown',
@@ -301,6 +320,14 @@ export class DockRenderer {
   }
   get isDragging(): boolean {
     return this.gestures.busy || Array.from(this.views.values()).some((v) => v.child?.isDragging)
+  }
+  setSegmentModifier(key: ResizeModifier = 'Alt') {
+    ensure(['Alt', 'Shift', 'Control', 'Meta'].includes(key), 'Неизвестный модификатор сегмента')
+    for (const r of this.family) r.options.segmentModifier = key
+  }
+  setSnapThreshold(value?: number) {
+    ensure(value === undefined || (Number.isFinite(value) && value >= 0), 'Недопустимый порог')
+    for (const r of this.family) r.options.snapThreshold = value
   }
   setResizeModifier(modifier: ResizeModifier = 'Shift') {
     ensure(['Shift', 'Control', 'Meta', 'Alt'].includes(modifier), 'Неизвестный модификатор')
@@ -513,6 +540,14 @@ export class DockRenderer {
           : key === 'maximize' && this.core.mode
             ? 'exit'
             : (key as Action)
+    const caps = a.rules?.capabilities
+    if (
+      (type === 'split' && caps?.split === false) ||
+      (type === 'collapse' && caps?.collapse === false) ||
+      (type === 'close' && caps?.close === false) ||
+      (type === 'detach' && caps?.move === false)
+    )
+      return false
     return (
       this.allowed(type, a.id) &&
       (!['copy', 'newWindow', 'detach'].includes(key) ||
@@ -1097,13 +1132,14 @@ export class DockRenderer {
     const style = this.options.appearance?.cornerStyle ?? 'external'
     const w = width - m.gap,
       h = height - m.gap
-    const major = horizontal(a.control.side) ? w : h,
-      minor = horizontal(a.control.side) ? h : w
+    const barSide = folded ? sideOf(a) : a.control.side
+    const major = horizontal(barSide) ? w : h,
+      minor = horizontal(barSide) ? h : w
     // Reserve room for grip, selector, overflow, collapse and menu.
     const room = Math.max(0, Math.floor((major - 2 * m.shoulder - 5 * m.hit - 4 * m.space - 12) / 2))
     const radius = focus ? 0 : Math.max(0, Math.min(m.frameRadius, w / 2, h / 2, room))
     const limit = Math.max(0, Math.min(room, w / 2, h / 2))
-    const integrated = style !== 'external' && !mode
+    const integrated = style !== 'external' && !mode && !folded
     const diagonal = integrated ? Math.min(radius + m.cornerSize, limit) : 0
     const inset = focus
       ? 0
@@ -1121,7 +1157,7 @@ export class DockRenderer {
     })) {
       wrapper.style.setProperty('--sd-' + name, px(value))
     }
-    wrapper.dataset.cornerStyle = mode ? '' : style
+    wrapper.dataset.cornerStyle = mode || folded ? '' : style
     wrapper.style.setProperty('--sd-diagonal', px(diagonal))
     Object.assign(host.style, { inset: px(inset) })
     v.reusable = undefined
@@ -1135,14 +1171,17 @@ export class DockRenderer {
         side,
         depth,
       } = notch(this.c, a, mode, frame, width - m.gap, height - m.gap, m)
-      if (this.options.canCommand)
+      if (this.options.canCommand || a.rules)
         for (const btn of control.querySelectorAll<HTMLButtonElement>('button')) {
           const key = btn.dataset.action
           if (key === 'collapse') btn.disabled ||= !this.enabled(a, key)
           if (key === 'select') btn.disabled ||= !this.allowed('replaceContentReference', a.id)
           if (key === 'selector' || key === 'pins')
             btn.disabled ||= !this.allowed('replaceContentReference', a.id) && !this.allowed('pin', a.id)
-          if (key === 'grip') btn.disabled ||= !this.allowed('dock', a.id) && !this.allowed('move', a.id)
+          if (key === 'grip')
+            btn.disabled ||=
+              a.rules?.capabilities?.move === false ||
+              (!this.allowed('dock', a.id) && !this.allowed('move', a.id))
         }
       frame.append(control)
       v.reusable = reusable
@@ -1176,33 +1215,34 @@ export class DockRenderer {
     } else host.style.clipPath = ''
     if (!mode) {
       const path = style === 'external' ? externalPath(radius, m.cornerGap, m.cornerRadius) : ''
-      wrapper.dataset.cornerStyle = style
-      for (const corner of ['tl', 'tr', 'bl', 'br']) {
-        const e = el(this.c.doc, 'div', 'sd-corner')
-        if (path) {
-          const svg = this.c.doc.createElementNS('http://www.w3.org/2000/svg', 'svg')
-          const shape = this.c.doc.createElementNS(svg.namespaceURI, 'path')
-          shape.setAttribute('d', path)
-          svg.append(shape)
-          svg.setAttribute('aria-hidden', 'true')
-          svg.style.width = svg.style.height = px(radius)
-          e.append(svg)
+      if (
+        !folded &&
+        !(a.rules?.capabilities?.split === false && a.rules?.capabilities?.resize === false)
+      )
+        for (const corner of ['tl', 'tr', 'bl', 'br']) {
+          const e = el(this.c.doc, 'div', 'sd-corner')
+          if (path) {
+            const svg = this.c.doc.createElementNS('http://www.w3.org/2000/svg', 'svg')
+            const shape = this.c.doc.createElementNS(svg.namespaceURI, 'path')
+            shape.setAttribute('d', path)
+            svg.append(shape)
+            svg.setAttribute('aria-hidden', 'true')
+            svg.style.width = svg.style.height = px(radius)
+            e.append(svg)
+          }
+          e.dataset.corner = corner
+          e.dataset.areaId = a.id
+          e.title = 'Внутрь — разделить, наружу — расширить, Shift — объединить'
+          wrapper.append(e)
         }
-        e.dataset.corner = corner
-        e.dataset.areaId = a.id
-        e.title = folded
-          ? 'Сначала разверните док'
-          : 'Внутрь — разделить, наружу — расширить, Shift — объединить'
-        if (folded) e.style.pointerEvents = 'none'
-        wrapper.append(e)
-      }
-      for (const side of sides) {
-        if (r[side] === 0 || r[side] === (horizontal(side) ? s.height : s.width)) continue
-        const edge = el(this.c.doc, 'div', 'sd-edge')
-        edge.dataset.edge = side
-        edge.style[side] = '0'
-        wrapper.append(edge)
-      }
+      if (a.rules?.capabilities?.resize !== false && this.allowed('resize', a.id))
+        for (const side of sides) {
+          if (r[side] === 0 || r[side] === (horizontal(side) ? s.height : s.width)) continue
+          const edge = el(this.c.doc, 'div', 'sd-edge')
+          edge.dataset.edge = side
+          edge.style[side] = '0'
+          wrapper.append(edge)
+        }
     }
     if (!preview) this.mount(v, a)
   }
@@ -1242,10 +1282,11 @@ export class DockRenderer {
           r.right === s.width,
           r.bottom === s.height,
           a.control,
+          a.rules,
           a.pins,
           a.content,
           !!a.child,
-          !!a.collapsed,
+          a.collapsed?.side,
           v?.wrapper.dataset.flight,
         ])
       const reusable =

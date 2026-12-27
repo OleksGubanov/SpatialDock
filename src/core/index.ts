@@ -1,3 +1,4 @@
+import { checkAction, checkEffects, equalize } from './rules.js'
 import { authorize, register } from './authority.js'
 import { expand, type Extension } from './expand.js'
 import { compress } from './pressure.js'
@@ -20,6 +21,8 @@ import {
   type Control,
   type Layout,
   type Metrics,
+  type DockRules,
+  sizeLocked,
   type Side,
 } from './model.js'
 export * from './model.js'
@@ -30,7 +33,18 @@ export type Command =
   | { type: 'split'; id: string; side: Side; at?: number; newId: string; content?: string | null }
   | { type: 'join' | 'partialJoin' | 'swap'; id: string; target: string }
   | ({ type: 'expand'; id: string } & Extension)
-  | { type: 'resize'; algorithm?: Algorithm; id: string; side: Side; at: number; threshold?: number }
+  | {
+      type: 'resize'
+      scope?: 'boundary' | 'segment'
+      along?: number
+      algorithm?: Algorithm
+      id: string
+      side: Side
+      at: number
+      threshold?: number
+    }
+  | { type: 'equalize'; id: string; side: Side; group?: boolean }
+  | { type: 'configure'; id: string; rules: DockRules }
   | { type: 'snap'; id: string; side: Side; at: number; threshold?: number }
   | {
       type: 'dock' | 'move'
@@ -56,9 +70,11 @@ const viewCommands = ['replaceContentReference', 'pin', 'control']
 function change(s: Layout, cmd: Command, m: Metrics, algorithm: Algorithm) {
   ensure('id' in cmd, 'Нужен ID дока')
   const a = area(s, cmd.id)
+  checkAction(a, cmd)
   if ('side' in cmd) ensure(sides.includes(cmd.side), 'Неизвестная сторона')
   if ('target' in cmd) {
     const b = area(s, cmd.target)
+    if (cmd.type === 'swap') checkAction(b, cmd)
     ensure(a !== b, 'Выберите другой док')
     ensure(!a.collapsed && !b.collapsed, 'Сначала разверните оба дока')
   }
@@ -68,6 +84,7 @@ function change(s: Layout, cmd: Command, m: Metrics, algorithm: Algorithm) {
     ensure(
       [
         'restore',
+        'configure',
         'resize',
         'snap',
         'close',
@@ -170,6 +187,20 @@ function change(s: Layout, cmd: Command, m: Metrics, algorithm: Algorithm) {
       }
       break
     }
+    case 'configure': {
+      a.rules = structuredClone(cmd.rules)
+      validate(s)
+      for (const axis of ['x', 'y'] as const)
+        ensure(
+          !sizeLocked(a, axis) || minimum(a, axis, m) <= span(a.rect, axis),
+          'Минимум превышает закреплённый размер',
+        )
+      Object.assign(s, fit(s, s.width, s.height, m))
+      break
+    }
+    case 'equalize':
+      equalize(s, a, cmd.side, cmd.group ?? false, m)
+      break
     case 'snap':
     case 'resize':
       if (cmd.type === 'resize' && cmd.algorithm !== undefined) {
@@ -179,7 +210,17 @@ function change(s: Layout, cmd: Command, m: Metrics, algorithm: Algorithm) {
         )
         algorithm = cmd.algorithm
       }
-      compress(s, a, cmd.side, cmd.at, m, algorithm, cmd.threshold)
+      compress(
+        s,
+        a,
+        cmd.side,
+        cmd.at,
+        m,
+        algorithm,
+        cmd.threshold,
+        cmd.type === 'resize' ? cmd.scope : undefined,
+        cmd.type === 'resize' ? cmd.along : undefined,
+      )
       break
     case 'collapse':
       collapse(s, a, m)
@@ -388,7 +429,13 @@ export class DockCore {
       ensure(next, 'Нет действия для отмены или повтора')
       return { layout: fit(next, this.w, this.h, this.metrics), mode: null }
     }
+    const guarded = layout.areas.filter((a) => a.rules).map((a) => ({ ...a, rect: { ...a.rect } }))
     change(layout, cmd, this.metrics, this.strategy)
+    checkEffects(
+      cmd.type === 'configure' ? guarded.filter((a) => a.id !== cmd.id) : guarded,
+      layout,
+      cmd,
+    )
     validate(layout, this.metrics)
     return { layout, mode: this.mode }
   }
@@ -400,6 +447,7 @@ export class DockCore {
       const layout = this.layout,
         source = area(layout, id)
       ensure(!source.collapsed, 'Сначала разверните док')
+      ensure(source.rules?.capabilities?.move !== false, 'Перенос запрещён')
       remove(layout, source, this.metrics)
       validate(layout, this.metrics)
       return { ok: true, layout, mode: null }
@@ -459,6 +507,9 @@ export class DockCore {
           this.controlGroup = group
           if (this.previous.length > 100) this.previous.shift()
           this.future = []
+        } else {
+          // A round trip in viewport coordinates must not overwrite the source geometry.
+          return
         }
         this.source = next.layout
       }
