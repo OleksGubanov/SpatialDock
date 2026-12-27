@@ -10,7 +10,8 @@ const labels = {
   cornerHit: 'Захват уголка',
   edgeHit: 'Захват границы',
   notchDepth: 'Глубина бровки',
-  notchRadius: 'Изгиб бровки',
+  notchRadius: 'Радиус бровки',
+  notchAngle: 'Скос боковин, °',
   strip: 'Полоса',
   iconSize: 'Иконки',
   cornerGap: 'Отступ от рамки',
@@ -52,7 +53,12 @@ export function preferences(node, state, theme, apply, setTheme, changeLanguage)
     apply()
   }
   const action = (text, onclick) => make('button', { type: 'button', onclick }, text)
-  const title = (text) => node.append(make('h3', {}, text))
+  function section(parent, id, name, open = false) {
+    const block = make('details', { id, open })
+    block.append(make('summary', {}, name))
+    parent.append(block)
+    return block
+  }
   const algorithm = select('algorithm', {
     proportional: 'Пропорциональный',
     sequential: 'Последовательный',
@@ -70,9 +76,7 @@ export function preferences(node, state, theme, apply, setTheme, changeLanguage)
   const language = select('locale', { ru: 'Русский', en: 'English' })
   language.value = state.locale
   language.onchange = () => changeLanguage(language.value)
-  node.append(label('Язык', language))
-  title('Поведение')
-  node.append(label('Сжатие', algorithm), label('Кнопка сворачивания', collapse))
+  const appearance = section(node, 'appearance', 'Внешний вид', true)
   const themeSelect = select('theme', { dark: 'Тёмная', light: 'Светлая' })
   themeSelect.onchange = () => setTheme(themeSelect.value)
   sync.push(() => {
@@ -80,34 +84,39 @@ export function preferences(node, state, theme, apply, setTheme, changeLanguage)
     algorithm.value = state.algorithm
     collapse.checked = state.showCollapse
   })
-  title('Позиции панели')
-  const positions = positionPanel(
-    document,
-    () => state.controllerPositions,
-    (value) => {
-      state.controllerPositions = value
-      commit()
-    },
-    state.locale,
-  )
-  positions.id = 'controller-positions'
-  node.append(positions)
+  appearance.append(label('Язык', language), label('Тема', themeSelect))
+  const panels = make('div', { id: 'controller-positions' })
+  node.append(panels)
+  const bar = section(panels, 'bar', 'Контроллер', true)
+  const fold = section(panels, 'fold', 'Сворачивание', true)
+  const positions = (mode) =>
+    positionPanel(
+      document,
+      () => state.controllerPositions,
+      (value) => {
+        state.controllerPositions = value
+        commit()
+      },
+      state.locale,
+      undefined,
+      undefined,
+      mode,
+    )
   for (const [key, name, values] of [
     ['order', 'Порядок элементов', { forward: 'Прямой', reverse: 'Обратный' }],
-    ['display', 'Подпись', { both: 'Иконка и название', text: 'Название', icon: 'Иконка' }],
+    ['display', 'Подпись', { both: 'Иконка и название', icon: 'Иконка' }],
   ]) {
-    const field = select(key, { '': 'По настройкам дока', ...values })
+    const field = select(key, values)
     field.onchange = () => {
-      if (field.value) state.controllerStyle[key] = field.value
-      else delete state.controllerStyle[key]
+      state.controllerStyle[key] = field.value
       commit()
     }
-    sync.push(() => (field.value = state.controllerStyle[key] ?? ''))
-    node.append(label(name, field))
+    sync.push(() => (field.value = state.controllerStyle[key]))
+    bar.append(label(name, field))
   }
-  title('Оформление')
-  node.append(label('Тема', themeSelect))
-  function group(name, id) {
+  bar.append(positions('expanded'))
+  fold.append(label('Кнопка сворачивания', collapse), positions('collapsed'))
+  function group(name, id, parent = node) {
     const section = make('details', { id })
     const clear = []
     const reset = action('Сбросить раздел', () => {
@@ -117,7 +126,10 @@ export function preferences(node, state, theme, apply, setTheme, changeLanguage)
     })
     reset.className = 'reset-section'
     section.append(make('summary', {}, name), reset)
-    node.append(section)
+    parent.append(section)
+    return fields(section, clear)
+  }
+  function fields(section, clear = []) {
     return (
       name,
       field,
@@ -170,7 +182,7 @@ export function preferences(node, state, theme, apply, setTheme, changeLanguage)
       min,
       max,
       step,
-      title: min + ' – ' + max + ' px',
+      title: min + ' – ' + max + (key === 'notchAngle' ? '°' : ' px'),
     })
     const slider = make('input', { type: 'range', min, max: rangeMax, step })
     slider.setAttribute('aria-label', t(name) + t(' · ползунок'))
@@ -240,9 +252,10 @@ export function preferences(node, state, theme, apply, setTheme, changeLanguage)
     }
     opacity.onblur = refresh
   }
-  const frame = group('Рамка и зазор · px', 'frame')
-  for (const key of ['radius', 'interactiveMinimum', 'strip', 'border', 'gutter']) dimension(frame, key)
-  document.querySelector('#frame summary').after(make('output', { id: 'effective-sizes' }))
+  const frame = group('Геометрия доков · px', 'frame')
+  for (const key of ['radius', 'interactiveMinimum', 'border', 'gutter']) dimension(frame, key)
+  dimension(fields(fold), 'strip')
+  fold.lastChild.before(make('output', { id: 'effective-sizes' }))
   const corners = group('Уголки', 'corners')
   corners(
     'Вид',
@@ -259,8 +272,9 @@ export function preferences(node, state, theme, apply, setTheme, changeLanguage)
     () => (theme() === 'dark' ? [166, 178, 195, 1] : [101, 116, 137, 1]),
   )
   for (const key of ['corner', 'cornerGap', 'cornerRadius']) if (key in sizes) dimension(corners, key)
-  const controls = group('Бровка и полоса · px', 'controller')
-  for (const key of ['notchDepth', 'notchRadius', 'iconSize']) if (key in sizes) dimension(controls, key)
+  const controls = group('Форма бровки', 'controller', bar)
+  for (const key of ['notchDepth', 'notchRadius', 'notchAngle', 'iconSize'])
+    if (key in sizes) dimension(controls, key)
   controls(
     'Текст сбоку',
     select('vertical', {
@@ -327,8 +341,8 @@ export function preferences(node, state, theme, apply, setTheme, changeLanguage)
     commit()
   })
   reset.id = 'reset-appearance'
-  node.append(reset)
-  title('Управление')
+  const input = section(node, 'gestures', 'Управление')
+  input.append(label('Сжатие', algorithm))
   const modifier = select('resizeModifier', {
     Shift: 'Shift',
     Alt: 'Alt',
@@ -372,7 +386,7 @@ export function preferences(node, state, theme, apply, setTheme, changeLanguage)
       segment.selectedOptions[0].text +
       t(' перемещает сегмент. Порог 0 отключает привязку.')
   })
-  node.append(
+  input.append(
     make(
       'p',
       {},
@@ -395,15 +409,18 @@ export function preferences(node, state, theme, apply, setTheme, changeLanguage)
     commit()
   }
   sync.push(() => (cancel.value = state.cancelKey ?? ''))
-  node.append(label('Отмена жеста', cancel))
-  const hits = group('Области захвата · px', 'hits')
+  input.append(label('Отмена жеста', cancel))
+  const hits = group('Области захвата · px', 'hits', input)
   for (const key of ['cornerHit', 'edgeHit']) dimension(hits, key)
-  node.append(
+  const demo = section(node, 'demo-help', 'Демонстрация и диагностика')
+  demo.append(
+    make('output', { id: 'demo-stats' }),
     make(
       'p',
       {},
       'Уголок внутрь делит док, наружу расширяет. Shift разрешает объединение. Escape отменяет жест. Ctrl+Z и Ctrl+Shift+Z управляют историей демо.',
     ),
   )
+  node.append(node.querySelector('#effects'), reset)
   return refresh
 }

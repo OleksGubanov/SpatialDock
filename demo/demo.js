@@ -42,7 +42,10 @@ try {
 }
 const prefs = {
   locale: saved?.locale === 'en' ? 'en' : 'ru',
-  controllerStyle: saved?.controllerStyle ?? {},
+  controllerStyle: {
+    order: saved?.controllerStyle?.order === 'reverse' ? 'reverse' : 'forward',
+    display: saved?.controllerStyle?.display === 'icon' ? 'icon' : 'both',
+  },
   controllerPositions: saved?.controllerPositions ?? {},
   algorithm: saved?.algorithm === 'sequential' ? 'sequential' : 'proportional',
   showCollapse: saved?.showCollapse === true,
@@ -109,6 +112,19 @@ function update() {
   const { interactive, gap, strip } = core.limits
   $('#effective-sizes').textContent =
     t('Минимум рамки') + ' ' + (interactive - gap) + ' px · ' + t('Толщина полосы') + ' ' + strip + ' px'
+  const { width, height, areas } = core.layout
+  $('#demo-stats').textContent =
+    width +
+    ' × ' +
+    height +
+    ' px · ' +
+    t('Доков') +
+    ' ' +
+    areas.length +
+    ' · ' +
+    t('Свёрнуто') +
+    ' ' +
+    areas.filter((a) => a.collapsed).length
   refreshDock()
   $('#return').hidden = core.mode?.kind !== 'maximize'
   $('#undo').disabled = !core.canUndo
@@ -231,9 +247,12 @@ function language(locale) {
   for (const [i, b] of [...$('nav').children].entries()) b.lastChild.textContent = t(namesRU[i])
   const panel = $('#preferences')
   const previousDock = panel.querySelector('[name=dock]')?.value
+  const sections = new Map([...panel.querySelectorAll('details')].map((el) => [el.id, el.open]))
   panel.replaceChildren()
   refreshPanel = preferences(panel, prefs, () => theme, apply, setTheme, language)
   refreshDock = dockSettings(panel, current)
+  for (const el of panel.querySelectorAll('details'))
+    if (sections.has(el.id)) el.open = sections.get(el.id)
   refreshPanel()
   $('#theme').title = theme === 'light' ? t('Тёмная тема') : t('Светлая тема')
   if (current()) {

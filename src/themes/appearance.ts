@@ -8,7 +8,7 @@ export interface Effect {
   fillColor: RGBA
   strokeWidth: number
 }
-// Token, default, minimum, manual maximum, slider maximum (CSS pixels).
+// Token, default, minimum, manual maximum, slider maximum (CSS pixels, except notchAngle in degrees).
 export const sizes = {
   radius: ['dock-radius', 3, 0, 512, 120],
   interactiveMinimum: ['interactive-minimum', 32, 0, 512, 120],
@@ -21,6 +21,7 @@ export const sizes = {
   edgeHit: ['edge-hit-size', 8, 1, 128, 32],
   notchDepth: ['notch-depth', 32, 0, 256, 64],
   notchRadius: ['radius', 10, 0, 256, 64],
+  notchAngle: ['notch-angle', 10, 0, 45, 45],
   strip: ['collapsed-thickness', 36, 0, 512, 120],
   iconSize: ['icon-size', 15, 6, 96, 32],
 } as const
@@ -78,7 +79,12 @@ export function appearanceRules(config: Appearance) {
   for (const key of Object.keys(sizes) as (keyof typeof sizes)[]) {
     const [token, , min, max] = sizes[key],
       value = config.sizes?.[key]
-    rules.set('--sd-' + token, value === undefined ? '' : Math.round(limit(value, min, max)) + 'px')
+    rules.set(
+      '--sd-' + token,
+      value === undefined
+        ? ''
+        : Math.round(limit(value, min, max)) + (key === 'notchAngle' ? 'deg' : 'px'),
+    )
   }
   for (const op of operations) {
     const effect = config.effects?.[op]

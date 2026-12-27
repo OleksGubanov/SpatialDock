@@ -5,6 +5,7 @@
   --sd-gap: 4px;
   --sd-notch-depth: 32px;
   --sd-radius: 10px;
+  --sd-notch-angle: 10deg;
   --sd-padding: 5px;
   --sd-control-gap: 2px;
   --sd-hit: 22px;
@@ -571,7 +572,26 @@
 .sd-position .sd-dot:hover {background:color-mix(in srgb,currentColor 12%,transparent)}
 .sd-dot:focus-visible {outline:2px solid currentColor}
 .sd-notch[data-density=unified] {z-index:6}
-.sd-notch[data-density=unified] button {cursor:grab}
+/* Unified has one silhouette. A tiny square dock already supplies its
+   own rounded frame, so never paint a second border inside it. */
+.sd-notch[data-density=unified] button[data-unified] {
+  cursor: grab;
+  background: transparent;
+  outline: none;
+}
+.sd-notch[data-tile]:not(.sd-flight) > .sd-path { display:none }
+.sd-frame:has(> .sd-notch[data-tile]) { background-color:var(--sd-notch) }
+.sd-frame:has(> .sd-notch[data-tile] button:enabled:hover) { background-color:var(--sd-hover-color) }
+.sd-frame:has(> .sd-notch[data-tile] button:focus-visible) {
+  box-shadow:inset 0 0 0 max(2px,var(--sd-border-width)) var(--sd-preview-color);
+}
+.sd-notch[data-density=unified]:has(button:enabled:hover) > .sd-path { fill:var(--sd-hover-color) }
+.sd-notch[data-density=unified]:has(button:focus-visible) > .sd-path {
+  stroke:var(--sd-preview-color);
+  stroke-width:max(2px,var(--sd-border-width));
+}
+.sd-notch[data-density=unified]:has(button:is(:active,[data-drag])) > .sd-path { fill:var(--sd-active-bg) }
+.sd-frame:has(> .sd-notch[data-tile] button:is(:active,[data-drag])) { background-color:var(--sd-active-bg) }
 
 .sd-positions {
   display: grid;

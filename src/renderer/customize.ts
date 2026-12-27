@@ -16,6 +16,7 @@ export function positionPanel(
   locale: Locale = 'ru',
   global?: ControllerPositions,
   fallback?: ControllerPosition,
+  state?: 'expanded' | 'collapsed',
 ) {
   const t = (s: string) => translate(locale, s)
   const panel = el(doc, 'div', 'sd-positions')
@@ -25,6 +26,7 @@ export function positionPanel(
     for (const refresh of sync) refresh()
   }
   for (const key of ['expanded', 'collapsed'] as const) {
+    if (state && key !== state) continue
     const label = t(key === 'expanded' ? 'Развёрнутый' : 'Свёрнутый')
     panel.append(el(doc, 'div', 'sd-group', label))
     for (const vertical of [false, true]) {
@@ -62,7 +64,7 @@ export function positionPanel(
   const reset = el(doc, 'button', 'sd-item', t('Сбросить позиции'))
   reset.dataset.action = 'resetControl'
   reset.type = 'button'
-  reset.onclick = () => update({})
+  reset.onclick = () => update(state ? setPosition(setPosition(read(), state, true), state, false) : {})
   panel.append(reset)
   return panel
 }

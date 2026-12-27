@@ -26,6 +26,8 @@ try {
   assert.equal(await cube.getByRole('radio').nth(1).getAttribute('aria-checked'), 'true')
   await field('order').selectOption('reverse')
   await field('display').selectOption('icon')
+  if (!(await p.locator('#gestures').evaluate((d) => d.open)))
+    await p.locator('#gestures > summary').click()
   await field('segmentModifier').selectOption('Control')
   await field('locale').selectOption('en')
   await p.reload()

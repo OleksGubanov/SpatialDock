@@ -85,6 +85,7 @@ function matrix(theme, order, folded, variant = false, display = 'both') {
       const c = new DockCore(data)
       const renderer = new DockRenderer(container, c, {
         theme,
+        controllerStyle: { order },
         appearance: { vertical: variant ? key : 'rotated' },
         contents,
         showCollapse: true,

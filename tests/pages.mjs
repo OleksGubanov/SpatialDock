@@ -19,7 +19,7 @@ try {
     console.log('Live page matches gh-pages/index.html byte for byte', actual.length)
   }
   const meta = await page.locator('meta[name=spatialdock-version]').getAttribute('content')
-  assert.equal(meta, '26.8.0')
+  assert.equal(meta, '26.8.1')
   assert.equal(await page.locator('#algorithm').inputValue(), 'proportional')
   await page.locator('[data-name=Non-slicing]').click()
   const panels = page.locator('.sd-area:visible')
@@ -66,6 +66,8 @@ try {
   const a = await shift()
   assert.ok(a[3] < before[3])
   await page.locator('#settings').click()
+  if (!(await page.locator('#gestures').evaluate((d) => d.open)))
+    await page.locator('#gestures > summary').click()
   await page.selectOption('#algorithm', 'sequential')
   await page.locator('#dismiss').click()
   const b = await shift()
@@ -138,6 +140,13 @@ try {
   assert.deepEqual(await widths(), grid)
   await page.locator('#settings').click()
   assert.equal(await page.locator('#controller-positions [role=radio]').count(), 24)
+  assert.deepEqual(
+    await page.locator('#bar [name=order] option').evaluateAll((ns) => ns.map((n) => n.value)),
+    ['forward', 'reverse'],
+  )
+  assert.equal(await page.locator('#fold [data-state=collapsed]').count(), 2)
+  await page.locator('#controller summary').click()
+  await page.locator('[name=notchAngle]').fill('20')
   await page.locator('#dismiss').click()
   await panels.first().locator('[data-action=menu]').click()
   await page.locator('.sd-popup [data-action=collapseVertical]').click()
@@ -149,6 +158,7 @@ try {
   await page.locator('[name=locale]').selectOption('en')
   await page.reload()
   assert.equal(await page.locator('html').getAttribute('lang'), 'en')
+  assert.equal(await page.locator('[name=notchAngle]').inputValue(), '20')
   await panels.first().locator('[data-action=menu]').click()
   assert.equal(await page.locator('.sd-editors button').first().innerText(), 'All editors')
   assert.equal(await page.locator('.sd-menu .sd-position').count(), 4)

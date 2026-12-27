@@ -89,6 +89,6 @@ export function dockSettings(container, current) {
       },
     })
   }
-  container.querySelector('[name=showCollapse]').closest('label').after(panel)
+  container.querySelector('#demo-help').before(panel)
   return refresh
 }

@@ -136,6 +136,10 @@ export function compress(
   const pointed = links[root].find(
     ({ dock, spare }) =>
       spare > 0 &&
+      // Only an expanded dock can use the direct squeeze-to-strip transition.
+      // Along an existing strip, pay out proportional pressure to the end.
+      !dock.collapsed &&
+      dock.rules?.capabilities?.collapse !== false &&
       dock.rect[lo] <= grab &&
       grab < dock.rect[hi] &&
       (!!m.interactive || axisOf(sideOf(dock)) === axis),

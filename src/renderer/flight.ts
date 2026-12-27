@@ -1,7 +1,7 @@
 import { px } from './controls.js'
 
 // The controller has already been measured by notch(). Keep its exact collapsed
-// labels, SVG silhouette and pin overflow while the underlying frames change.
+// labels, dimensions and pin overflow while the underlying frames change.
 export class FlyingControl {
   private readonly copy: HTMLElement
   private readonly dx: number
@@ -22,8 +22,8 @@ export class FlyingControl {
     copy.setAttribute('aria-hidden', 'true')
     copy.classList.add('sd-flight')
     // Detached until drop. Close only our silhouette, never a host icon.
-    const path = copy.querySelector(':scope > .sd-path > path')!
-    path.setAttribute('d', path.getAttribute('d') + ' Z')
+    const outline = copy.querySelector<SVGSVGElement>(':scope > .sd-path')!
+    outline.querySelector('path')!.setAttribute('d', outline.dataset.detached!)
     plane.dataset.carry = ''
     for (const node of copy.querySelectorAll('[id]')) node.removeAttribute('id')
     const css = plane.ownerDocument.defaultView!.getComputedStyle(original)
@@ -39,6 +39,7 @@ export class FlyingControl {
       'muted',
       'active-color',
       'active-bg',
+      'hover-color',
     ]) {
       const prop = '--sd-' + token
       copy.style.setProperty(prop, css.getPropertyValue(prop))

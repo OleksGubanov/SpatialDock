@@ -480,3 +480,14 @@ body > aside {
 #preferences .sd-positions .sd-choice button:disabled {opacity:.5}
 #preferences .sd-positions .sd-group {text-align:center}
 #effective-sizes,.dock-help {display:block;color:var(--neutral);font-size:12px;line-height:1.5;margin:6px 0}
+#preferences > #appearance {border-top:0;margin-top:0}
+#preferences details details {border:0;margin-top:4px}
+#preferences details details summary {font-size:12px;color:var(--mark)}
+#preferences summary {padding:10px 0; user-select:none}
+#preferences summary:hover {color:var(--mark)}
+#preferences details:not([open]) {margin-top:1px}
+#preferences select {max-width:56%}
+#preferences .pref select {max-width:none}
+#preferences .sd-positions {margin:10px 0}
+#preferences .sd-positions > .sd-group {font-size:12px;color:var(--neutral)}
+#demo-stats {font-size:12px;font-variant-numeric:tabular-nums}

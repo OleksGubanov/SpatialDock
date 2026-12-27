@@ -108,14 +108,24 @@ export function measure(root: HTMLElement) {
     hit = Math.max(read('hit', 22), iconSize + 4),
     gap = read('gap', 4),
     padding = read('padding', 5),
-    radius = Math.min(read('radius', 10), Math.max(10, Math.floor(read('notch-depth', 32) / 2)))
+    angle = Math.max(0, Math.min(45, read('notch-angle', 10)))
   const cornerSize = read('corner-size', 9),
     cornerHit = read('corner-hit-size', 15)
   const corner = cornerHit,
     space = read('control-gap', 2),
     border = read('border-width', 1)
   const depth = Math.max(hit + 4, read('notch-depth', 32)),
-    shoulder = radius + padding
+    radius = Math.min(Math.max(0, read('radius', 10)), Math.floor(depth / 2)),
+    // Reserve the slope up to the inside of the button padding.
+    shoulder =
+      padding +
+      Math.round(
+        Math.max(
+          radius,
+          Math.max(0, depth - padding) * Math.tan((angle * Math.PI) / 180) +
+            radius * Math.tan(((90 - angle) * Math.PI) / 360),
+        ),
+      )
   const frameRadius = Math.max(0, read('dock-radius', 3))
   const interactive =
     gap + Math.max(2 * frameRadius, read('interactive-minimum', 32), hit + 2 * Math.max(2, padding))
@@ -138,6 +148,7 @@ export function measure(root: HTMLElement) {
     space,
     border,
     depth,
+    angle,
     shoulder,
     frameRadius,
     strip,
@@ -151,8 +162,17 @@ export function box(e: HTMLElement, x: number, y: number, w: number, h: number) 
   Object.assign(e.style, { left: px(x), top: px(y), width: px(w), height: px(h) })
 }
 
-// Only the silhouette changes basis. Controls, icons and menu stay in screen coordinates.
-function shape(c: Context, side: Side, length: number, depth: number, r: number) {
+// Draw one half in top-edge coordinates, then reflect it. A fixed radius
+// needs different tangent distances at an inside and an outside shoulder.
+function shape(
+  c: Context,
+  side: Side,
+  length: number,
+  depth: number,
+  m: Sizing,
+  compact = false,
+  one = false,
+) {
   const svg = c.doc.createElementNS('http://www.w3.org/2000/svg', 'svg')
   svg.classList.add('sd-path')
   const path = c.doc.createElementNS(svg.namespaceURI, 'path')
@@ -161,22 +181,57 @@ function shape(c: Context, side: Side, length: number, depth: number, r: number)
     const d = flip ? depth - y : y
     return horizontal(side) ? x + ' ' + d : d + ' ' + x
   }
-  const update = (length: number) => {
-    const p = (x: number, y: number) => pt(length - x, y)
-    const t = depth - 0.5
-    path.setAttribute(
-      'd',
-      [
-        'M' + pt(0, 0.5),
-        'C' + pt(r, 0.5) + ' ' + pt(r * 0.42, t) + ' ' + pt(r * 1.5, t),
-        'L' + p(r * 1.5, t),
-        'C' + p(r * 0.42, t) + ' ' + p(r, 0.5) + ' ' + p(0, 0.5),
-      ].join(' '),
+  const mirror = (x: number, y: number) => pt(length - x, y)
+  const inset = Math.min(m.border / 2, Math.min(length, depth) / 4)
+  const h = depth - 2 * inset
+  const half = length / 2 - inset
+  // Leave room for the hit targets on very short controllers.
+  const run = Math.min(
+    h * Math.tan((m.angle * Math.PI) / 180),
+    compact ? Math.max(0, (length - (one ? m.hit : 2 * m.hit + m.space)) / 2) : m.shoulder,
+    half / 2,
+  )
+  const draw = (closed: boolean) => {
+    const skew = one && !closed ? 0 : run
+    const angle = Math.atan2(skew, h)
+    const k = Math.tan(Math.PI / 4 - angle / 2)
+    const detached = closed || one
+    const r = Math.min(
+      m.radius,
+      h / 2,
+      detached ? Math.min(half * k, (half - skew) / k) : (half - skew) / (2 * k),
     )
+    const lower = r * k
+    const upper = detached ? r / k : lower
+    const x = inset + (detached ? 0 : upper)
+    const y = depth - inset
+    const base = x + skew
+    const turn = side === 'top' || side === 'right' ? 0 : 1
+    const arc = (to: string, reverse = false) =>
+      r ? 'A' + r + ' ' + r + ' 0 0 ' + (reverse ? 1 - turn : turn) + ' ' + to : 'L' + to
+    const tx = x + upper * Math.sin(angle),
+      ty = inset + upper * Math.cos(angle)
+    const bx = base - lower * Math.sin(angle),
+      by = y - lower * Math.cos(angle)
+    const end = x + (detached ? upper : -upper)
+    return [
+      'M' + pt(end, inset),
+      arc(pt(tx, ty), !detached),
+      'L' + pt(bx, by),
+      arc(pt(base + lower, y)),
+      'L' + mirror(base + lower, y),
+      arc(mirror(bx, by)),
+      'L' + mirror(tx, ty),
+      arc(mirror(end, inset), !detached),
+      detached ? 'Z' : '',
+    ]
+      .join(' ')
+      .trim()
   }
-  update(length)
+  path.setAttribute('d', draw(false))
+  svg.dataset.detached = draw(true)
   svg.append(path)
-  return { svg, update }
+  return svg
 }
 export function notch(
   c: Context,
@@ -211,7 +266,9 @@ export function notch(
   const actual = choice(vertical)
   if (actual) side = actual.side
   const align = actual?.align ?? (horizontal(pref.side) !== vertical ? pref.align : 'start')
-  const { order, display } = { ...a.control, ...c.style }
+  // Legacy per-area order survives round trips but no longer changes the UI.
+  const order = c.style.order ?? 'forward'
+  const display = c.style.display ?? a.control.display
   const orientation = c.vertical
   const host = el(c.doc, 'div', 'sd-notch')
   host.dataset.vertical = String(vertical)
@@ -270,14 +327,27 @@ export function notch(
       }
     }
     row.append(...(one ? [menu] : order === 'reverse' ? [menu, grip] : [grip, menu]))
-    const length = one ? hit + 4 : 2 * hit + space + 4
-    const depth = Math.min(minor, m.depth)
+    const tile = one && Math.max(extent, minor) <= 2 * hit + 2 * Math.max(2, m.padding)
+    if (tile) host.dataset.tile = ''
+    const length = one ? Math.min(extent, hit + 2 * Math.max(2, m.padding)) : 2 * hit + space + 4
+    const depth = one ? Math.min(minor, length) : Math.min(minor, m.depth)
     const pad = Math.min(corner, (extent - length) / 2)
-    const at = align === 'start' ? pad : align === 'end' ? extent - length - pad : (extent - length) / 2
-    if (vertical) box(host, side === 'left' ? 0 : width - depth, at, depth, length)
-    else box(host, at, side === 'top' ? 0 : height - depth, length, depth)
-    host.append(shape(c, side, length, depth, 1).svg, row)
-    return { host, side, depth, reusable: Infinity }
+    const at =
+      tile || align === 'center'
+        ? (extent - length) / 2
+        : align === 'start'
+          ? pad
+          : extent - length - pad
+    const across =
+      tile || (one && folded)
+        ? (minor - depth) / 2
+        : side === 'left' || side === 'top'
+          ? 0
+          : minor - depth
+    if (vertical) box(host, across, at, depth, length)
+    else box(host, at, across, length, depth)
+    host.append(shape(c, side, length, depth, m, true, one), row)
+    return { host, side, depth: tile ? minor : depth, reusable: Infinity }
   }
   const show = c.showCollapse && room >= 4 * hit + 3 * space
   const fixed = show ? 4 : 3
@@ -354,8 +424,7 @@ export function notch(
     align === 'start' ? corner : align === 'end' ? extent - corner - length : (extent - length) / 2
   if (vertical) box(host, side === 'left' ? 0 : width - depth, offset, depth, length)
   else box(host, offset, side === 'top' ? 0 : height - depth, length, depth)
-  const outline = shape(c, side, length, depth, m.radius)
-  host.append(outline.svg, row)
+  host.append(shape(c, side, length, depth, m), row)
   // With all pins and the full title visible, an aligned controller can
   // keep its DOM until the available length falls below this threshold.
   const full = display === 'icon' || (vertical && orientation === 'icon') || text === natural

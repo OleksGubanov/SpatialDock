@@ -4,6 +4,8 @@ export async function edges(p, panel, layout, begin, shot) {
   const strategy = p.locator('#algorithm')
   const algorithm = async (value) => {
     await p.locator('#settings').click()
+    if (!(await p.locator('#gestures').evaluate((d) => d.open)))
+      await p.locator('#gestures > summary').click()
     await strategy.selectOption(value)
     await p.locator('#dismiss').click()
   }
@@ -120,6 +122,8 @@ export async function edges(p, panel, layout, begin, shot) {
   }
   for (const key of ['Control', 'Alt', 'Meta', 'Shift']) {
     await p.locator('#settings').click()
+    if (!(await p.locator('#gestures').evaluate((d) => d.open)))
+      await p.locator('#gestures > summary').click()
     await p.locator('[name=resizeModifier]').selectOption(key)
     await p.locator('[name=showResizeHint]').setChecked(key === 'Shift')
     await p.locator('#dismiss').click()
